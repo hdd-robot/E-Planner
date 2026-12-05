@@ -1,0 +1,69 @@
+#+TITLE: E-Planner -- plan du projet
+#+AUTHOR: Halim Djerroud
+#+STARTUP: overview
+#+TODO: TODO EN-COURS BLOQUE | FAIT ABANDONNE
+
+* Objectif
+
+Un planificateur épistémique (DEL) qui implémente le guide officiel d'EPDDL
+(Burigana et Fabiano, arXiv:2601.20969), avec l'architecture de S-Planner et
+le moteur de DEPTH réécrit selon les leçons du papier ICAPS-27. Utilisable en
+ligne de commande et comme bibliothèque C++, hors ligne et en ligne ; premier
+hôte visé : un agent gAgent qui pilote ratbot.
+
+La conception fait foi : =architecture.org=, dans ce dossier. Ce plan suit les
+jalons de sa section 15.
+
+* FAIT Etape 0 -- Architecture                                     :2026-12-05:
+
+Lecture complète de S-Planner, de DEPTH-fix, de plank et du guide EPDDL.
+Document d'architecture écrit, revu, puis validé ; décisions consignées dans
+sa section 13.
+
+* TODO Jalon 1 -- Squelette
+
+CMake, options, sanitizers, CI (x86-64 et ARM64), conventions.
+
+* TODO Jalon 2 -- Noyau DEL et lecteur JSON
+
+Formules, états, actions abstraites, mise à jour, vérification de modèle,
+canonicalisation ; lecteur du JSON du guide (section 6). Testés contre plank
+et sur les exemples du guide.
+
+Mesure à faire : nombre de mondes et forme des relations sur les 100
+instances, pour trancher leur représentation (architecture, question 14.1).
+
+Vérification à faire : le cas du type d'observabilité ambigu (décision 13.2)
+se présente-t-il dans les 100 instances ?
+
+* TODO Jalon 3 -- Recherche
+
+GBFS et BFS, décompte des sous-buts, budgets. Critère : les 66 instances du
+papier ICAPS-27.
+
+* TODO Jalon 4 -- Parseur et analyse EPDDL
+
+Guide, section 4 ; sur les 100 instances et les listings du guide.
+
+* TODO Jalon 5 -- Grounding
+
+Guide, section 5 ; testé contre les exports JSON de plank.
+
+* TODO Jalon 6 -- Façade et commande
+
+Commande, validation expliquée, JSON des résultats, matrice de conformité,
+documentation.
+
+* TODO Jalon 7 -- API en ligne et API des chercheurs
+
+=State=, =apply=, =holds=, =progress=, =stateFromSource=, planification
+depuis un état.
+
+* TODO Jalon 8 -- Mémoire et performance
+
+Mesurées sur les 100 instances.
+
+* TODO Plus tard -- Intégration dans gAgent
+
+Module =gagent_eplanner= dans le dépôt de gAgent, sur le modèle de
+=gagent_splanner=. E-Planner ne sait rien de gAgent, de FIPA ni de ROS.

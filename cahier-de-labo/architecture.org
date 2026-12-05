@@ -1,0 +1,933 @@
+#+TITLE: Architecture d'E-Planner
+#+AUTHOR: Halim Djerroud
+#+STARTUP: overview
+#+OPTIONS: ^:{} num:nil
+
+Statut : validé ; mis à jour au fil des jalons.
+
+* 1. Objet
+
+E-Planner est un planificateur épistémique fondé sur la logique épistémique
+dynamique (DEL). Il *implémente le langage EPDDL tel que défini par son
+guide officiel* :
+
+#+begin_quote
+A. Burigana, F. Fabiano. The Epistemic Planning Domain Definition
+Language: Official Guideline. arXiv:2601.20969, 2026.
+#+end_quote
+
+Ce guide est la spécification de référence d'E-Planner : syntaxe (section 4
+du guide), sémantique (section 5), actions épistémiques abstraites
+(section 3) et format JSON des tâches groundées (section 6). Partout où ce
+document renvoie à une définition, il s'agit de la numérotation du guide
+(par exemple "Déf. 18" pour la mise à jour par produit abstraite).
+
+E-Planner lit une tâche EPDDL (problème, domaine, bibliothèques de types
+d'action) ou une tâche groundée au format JSON du guide, cherche un plan,
+le valide et l'explique. Il s'utilise en ligne de commande et comme
+bibliothèque C++.
+
+Il reprend l'architecture de S-Planner (couches, façade immuable, budgets,
+validation expliquée, JSON versionné, tests) et le moteur de DEPTH, réécrit
+selon les leçons du papier ICAPS-27 :
+
+1. identifier les états par la forme canonique de leur contraction ;
+2. garder une recherche simple (GBFS guidée par le nombre de sous-buts non
+   satisfaits, BFS pour prouver l'insolubilité) ;
+3. investir dans la mise à jour par produit et l'identification des états,
+   où part le temps ;
+4. prévoir la mémoire : des états compacts ;
+5. être reproductible : build optimisé, budgets fixés par l'appelant,
+   "insoluble" seulement après épuisement de l'espace avec une
+   identification exacte.
+
+Hors périmètre : la planification classique (S-Planner), les actions
+durables, les fluents numériques, les modalités qui ne sont pas dans le
+guide (connaissance distribuée, modalités définies par l'utilisateur).
+
+Hors périmètre aussi : la boucle d'exécution, la robotique, les plateformes
+multi-agents. E-Planner fournit les opérations (section 8.1) ; un hôte
+comme gAgent les utilise (section 8.2).
+
+* 2. Principes
+
+- *Le guide fait foi.* Chaque construction acceptée a sa règle EBNF et sa
+  définition sémantique dans le guide ; chaque écart (ambiguïté, choix
+  d'implémentation) est écrit dans ~docs/source/conformite.rst~ avec sa
+  justification.
+- *Une couche ne dépend que des couches inférieures.* Le noyau DEL ignore
+  EPDDL ; la recherche ignore EPDDL ; seule la façade voit tout.
+- *Une seule représentation par concept*, et une seule fonction pour chaque
+  sémantique (mise à jour, vérification de modèle, canonicalisation). Aucun
+  chemin en double.
+- *Des identifiants entiers, jamais des chaînes*, pour les atomes, agents,
+  mondes, événements, actions, formules et états. Les noms ne servent qu'à
+  l'entrée et à l'affichage, via des tables de symboles.
+- *Des invariants portés par les types.* Un état existe seulement contracté
+  et sous forme canonique. Une formule existe seulement normalisée et
+  partagée. Une tâche existe seulement groundée et vérifiée.
+- *Immuabilité après construction.* La tâche, les actions, les formules et
+  les états ne changent plus ; ils se partagent entre threads sans verrou.
+- *Déterminisme.* Mêmes entrées, même plan, même nombre de noeuds, quelle
+  que soit la plateforme. L'ordre des actions groundées est fixé et
+  documenté (ordre de déclaration des actions, puis ordre lexicographique
+  des paramètres ; ordre du fichier pour une tâche JSON) : c'est lui qui
+  départage les ex aequo de la recherche.
+- *Exactitude avant vitesse.* Une optimisation qui peut fusionner deux
+  états non bisimilaires est interdite.
+- *La bibliothèque n'écrit rien sur la console et ne termine jamais le
+  processus.* Les erreurs sont des exceptions typées avec leur position dans
+  le source.
+
+* 3. Vue d'ensemble
+
+#+begin_example
+ probleme.epddl  domaine.epddl  bibliotheques.epddl       tache.json (guide, section 6)
+        |              |               |                        |
+        +--------------+---------------+                        |
+                       |                                        |
+              [epddl] lexer Flex, parseur Bison (guide 4)       |
+                       |  AST avec positions                    |
+              [epddl] analyse : exigences, noms, types,         |
+                       |  bibliothèques, règles de bonne forme  |
+                       |  spécification typée non groundée      |
+              [ground] sémantique du guide 5 :                  |
+                       |  listes, traduction tau, état initial, |
+                       |  actions abstraites                    |
+                       |                                        |
+                       +---------------> Task <----------- [task] lecteur JSON
+                                          |                 (et écrivain JSON)
+                     [del] Formula, Label, State, AbstractAction,
+                           ProductUpdate, ModelChecker, Canonicalizer
+                                          |
+                     [search] StateStore, GBFS, BFS, GoalCount
+                                          |
+                     [api] EpistemicTask, SearchOptions, SearchResult,
+                           validation, explication, JSON
+                                          |
+                     [cli] commande e-planner
+#+end_example
+
+~Task~ est le contrat unique entre l'entrée et le moteur : c'est la tâche
+de planification abstraite (s0, Act, phi_g) de la Déf. 19. Quelle que soit
+sa source (EPDDL ou JSON), le moteur reçoit la même structure.
+
+* 4. Modules
+
+| Module | Rôle | Dépend de |
+|---+---+---|
+| ~core~ | identifiants typés, tables de symboles, bitsets, erreurs, arène | rien |
+| ~del~ | formules, étiquettes, états, actions abstraites, mise à jour, vérification de modèle, canonicalisation | ~core~ |
+| ~task~ | tâche groundée (Déf. 19), lecture et écriture du JSON du guide | ~core~, ~del~ |
+| ~epddl~ | lexer, parseur, AST, analyse sémantique, diagnostics | ~core~ |
+| ~ground~ | sémantique du guide (section 5) : du modèle typé EPDDL vers ~Task~ | ~core~, ~del~, ~task~, ~epddl~ |
+| ~search~ | stockage des états, algorithmes, heuristique, contrôle | ~core~, ~del~, ~task~ |
+| ~api~ | façade publique, validation, explication, JSON des résultats | tout |
+| ~cli~ | commande ~e-planner~ | ~api~ |
+
+Seuls les en-têtes de ~api~ sont installés. Les autres sont internes : on
+peut tout refaire derrière la façade sans casser les utilisateurs.
+
+* 5. Noyau DEL
+
+** 5.1 Identifiants
+
+~AtomId~, ~AgentId~, ~WorldId~, ~EventId~, ~ObsTypeId~, ~ActionId~,
+~FormulaId~, ~LabelId~, ~StateId~ : des entiers 32 bits, chacun dans son
+propre type (pas de conversion implicite de l'un à l'autre).
+
+** 5.2 Formules
+
+Le langage est L^C_{P,Ag} du guide (section 2.2.3) : vrai, faux, atome,
+non, et, ou, implique, et les modalités de groupe ~[G]~, ~<G>~, ~[Kw. G]~,
+~<Kw. G>~, ~[C. G]~, ~<C. G>~, où G est un ensemble non vide d'agents (un
+agent seul est le cas |G| = 1).
+
+Une arène de formules par tâche, remplie au chargement puis figée. Chaque
+noeud est stocké une fois : deux sous-formules identiques ont le même
+~FormulaId~. Une formule créée après le chargement (~formula()~ de l'API,
+section 8) vit dans sa propre petite arène, portée par sa poignée et
+adossée à celle de la tâche : la tâche n'est jamais modifiée. La normalisation est faite
+à la construction (conjonctions et disjonctions aplaties et triées, doubles
+négations supprimées, constantes propagées) et ne change jamais la
+sémantique. Les modalités ~Kw~ et ~C~ restent des noeuds à part entière : on
+ne les déplie pas. Chaque noeud garde sa profondeur modale et l'ensemble de
+ses agents.
+
+** 5.3 Etiquettes et faits
+
+Une étiquette est la valuation d'un monde : un bitset sur les atomes qui ne
+sont pas des faits. Les étiquettes sont internées dans une table : un monde
+porte un ~LabelId~. Cette table n'appartient *pas* à la tâche, qui reste
+figée : elle appartient au stockage qui crée les états (section 5.6).
+
+Les faits (guide 4.2.2 et 4.3.3) sont statiques et connus de tous : ils ont
+la même valeur dans tous les mondes de tous les états. Ils sont donc évalués
+au grounding et remplacés par vrai ou faux dans les formules ; ils
+n'occupent aucune place dans les états.
+
+** 5.4 Etats
+
+Un état est un modèle épistémique multi-pointé ((W, R, L), W_d) (Déf. 6).
+
+Invariant : *un ~State~ est contracté (aucune paire de mondes bisimilaires,
+aucun monde inaccessible depuis un monde désigné) et ses mondes sont
+numérotés dans l'ordre canonique.* Deux états sont égaux si et seulement si
+ils sont bisimilaires ; l'égalité est une comparaison de mots mémoire et le
+hachage est calculé une fois.
+
+Un état est un bloc contigu immuable : nombre de mondes, mondes désignés,
+~LabelId~ de chaque monde, relation de chaque agent. Il n'y a qu'un moyen
+d'en obtenir un : ~Canonicalizer~ à partir d'un ~KripkeBuilder~ (modèle
+mutable sans invariant, produit par la mise à jour ou par le grounding de
+l'état initial).
+
+Les relations ne sont pas supposées S5 : après une action privée elles sont
+KD45 ou quelconques (guide, exemples 8 et 9). La représentation des
+relations est à décider sur mesures (section 14, question 1).
+
+** 5.5 Actions abstraites
+
+Le noyau implémente directement les *actions épistémiques abstraites*
+(Déf. 16), qui sont la sémantique des actions EPDDL (guide 5.3) :
+
+- un cadre abstrait multi-pointé (Déf. 15) : événements, types
+  d'observabilité, une relation abstraite Q_t sur les événements pour chaque
+  type t, événements désignés E_d ;
+- pour chaque événement : sa précondition (~FormulaId~) et ses
+  postconditions (atome vers ~FormulaId~, post(e, p) = p par défaut) ;
+- pour chaque agent i et chaque type t : la condition d'observabilité
+  obs_i(t) (~FormulaId~, faux par défaut).
+
+Le nom de l'action est celui de l'instance groundée ; il est fourni par
+~Task~ et sert tel quel dans les plans.
+
+** 5.6 Stockage des états
+
+La tâche est immuable : rien de ce qui se crée pendant une recherche ou une
+exécution n'y est écrit.
+
+- *Dans une recherche*, un ~StateStore~ propre à cet appel de ~solve~
+  contient la table des étiquettes et les états (section 7). Il disparaît à
+  la fin de l'appel. Deux recherches concurrentes sur la même tâche ne
+  partagent donc rien de modifiable.
+- *Dans l'API*, un ~State~ est autonome : il porte ses valuations (ou une
+  référence partagée et immuable vers elles) et l'identité de sa tâche. Il
+  ne dépend d'aucune table cachée et survit à la recherche qui l'a produit.
+
+La conversion entre les deux formes est faite par la façade ; elle ne
+change pas la forme canonique.
+
+* 6. Algorithmes du noyau
+
+** 6.1 Vérification de modèle
+
+Ascendante : pour une formule et un état, on calcule pour chaque sous-formule
+l'ensemble des mondes où elle est vraie, sous forme de bitset, en remontant
+depuis les atomes. Coût linéaire en taille de formule fois taille du modèle.
+~[C. G]~ se calcule sur la fermeture transitive de l'union des relations de
+G (guide 2.2.3), par un plus grand point fixe. Les sous-formules partagées
+(5.2) ne sont évaluées qu'une fois. Un état satisfait une formule si elle
+est vraie dans tous ses mondes désignés (Déf. 7).
+
+Les modalités de groupe (~[G]~, ~<G>~, ~[Kw. G]~, ~<Kw. G>~, ~[C. G]~,
+~<C. G>~) suivent exactement les définitions du guide (section 2.2.3) :
+chacune est implémentée par une fonction et testée sur un exemple du guide,
+sans interprétation propre.
+
+** 6.2 Mise à jour par produit abstraite (Déf. 18)
+
+1. Applicabilité : chaque monde désigné doit avoir un événement désigné dont
+   la précondition y est vraie.
+2. Evaluer une fois, pour chaque événement, l'ensemble des mondes où sa
+   précondition est vraie (6.1).
+3. Calculer type_{a,s}(i) pour chaque agent : l'unique type t tel que
+   s satisfait obs_i(t) (Déf. 16 ; voir la décision 13.2).
+4. Construire les paires (monde, événement) accessibles depuis les paires
+   désignées, dans un ordre déterministe ; une i-arête relie (w, e) à
+   (v, f) si w R_i v et e Q_{type(i)} f.
+5. Etiquettes : p est vrai en (w, e) si post(e, p) est vrai en w.
+6. Passer le résultat à ~Canonicalizer~.
+
+Garder uniquement les paires accessibles depuis les paires désignées ne
+change rien à la satisfaction des formules : c'est la partie du modèle que
+la contraction garderait de toute façon.
+
+** 6.3 Canonicalisation
+
+Raffinement de couleurs, comme dans le papier ICAPS-27 : une passe sur les
+étiquettes donne la plus grande bisimulation, d'où la contraction
+(suppression des mondes inaccessibles, quotient) ; une seconde passe, avec
+la désignation dans les couleurs initiales, donne à chaque monde une couleur
+distincte et donc un ordre canonique. Pas de retour arrière : la
+proposition du papier garantit l'exactitude sur un état contracté.
+
+Exactitude : à chaque tour, les couleurs sont des *rangs obtenus en triant
+les signatures* (couleur, étiquette, ensembles de couleurs des successeurs
+par agent), jamais des valeurs de hachage : une collision fusionnerait deux
+classes différentes. Les étiquettes y sont comparées par leur *contenu*
+(la valuation), jamais par leur ~LabelId~, qui dépend de l'ordre de
+création dans un stockage : la forme canonique d'un état est ainsi la même
+dans toutes les recherches et dans l'API (5.6). Le hachage d'un état ne sert qu'à le ranger ; l'égalité
+compare toujours le bloc entier. Aucun hachage ne dépend de ~std::hash~ ni
+de la plateforme (déterminisme).
+
+* 7. Recherche
+
+- ~StateStore~ (section 5.6) : propre à chaque appel de ~solve~ ; stocke
+  chaque état une seule fois et lui donne un ~StateId~. Les noeuds ne
+  contiennent que ~StateId~, parent, action et profondeur.
+- ~GoalCount~ : le but est décomposé une fois en sous-formules (conjonctions
+  aplaties, modalités de groupe découpées par agent, comme DEPTH) ;
+  l'heuristique compte celles qui sont fausses, en une seule évaluation
+  ascendante.
+- Algorithmes : GBFS (défaut) et BFS. Pas de TDS : le papier montre qu'il
+  n'apporte rien.
+- Politiques explicites, en paramètres : moment du test de but (à la
+  génération ou à l'expansion) et ordre entre noeuds de même valeur (moins
+  profond d'abord ou dernier ajouté d'abord). Les valeurs par défaut sont
+  celles de DEPTH-fix, pour reproduire le papier.
+- ~SearchControl~ : budgets de temps, de noeuds et de *mémoire* (octets
+  occupés par le stockage), annulation coopérative, repris de S-Planner et
+  complétés. Le papier ICAPS-27 montre que la mémoire est la première cause
+  d'échec : un dépassement doit rendre ~LimitReached~, jamais un
+  ~std::bad_alloc~ qui ferait tomber l'hôte.
+- Statuts : ~Solved~, ~Unsolvable~ (espace épuisé), ~LimitReached~,
+  ~Cancelled~.
+- Terminaison : la planification DEL est indécidable en général (Aucher et
+  Bolander, 2013) et l'espace des états peut être infini. ~Unsolvable~ n'est
+  rendu que si l'espace atteignable est fini et entièrement exploré ; sinon
+  seule une limite arrête la recherche. La documentation le dit clairement.
+- Un plan est une solution au sens de la Déf. 19 : applicable depuis l'état
+  de départ (s0 par défaut) et menant à un état qui satisfait le but
+  (phi_g par défaut).
+
+* 8. API publique (esquisse)
+
+#+begin_src cpp
+namespace eplanner {
+
+class EpistemicTask {
+public:
+    // Problème, domaine et bibliothèques, dans n'importe quel ordre
+    // (section 9.1).
+    static EpistemicTask fromFiles(const std::vector<std::string>& paths,
+                                   const LoadOptions& options = {});
+    static EpistemicTask fromSources(const std::vector<Source>& sources,
+                                     const LoadOptions& options = {});
+    static EpistemicTask fromJson(const std::string& path,
+                                  const LoadOptions& options = {});
+    static EpistemicTask fromJsonSource(const Source& json,
+                                        const LoadOptions& options = {});
+
+    // Avertissements du chargement (section 8.3).
+    const Diagnostics& diagnostics() const;
+
+    // Hors ligne : depuis l'état initial de la tâche.
+    SearchResult     solve(const SearchOptions& options = {}) const;
+    ValidationReport validatePlan(const std::vector<std::string>& plan) const;
+
+    // En ligne (section 8.1) : depuis un état quelconque.
+    State            initialState() const;
+    SearchResult     solve(const State& from, const SearchOptions& options = {}) const;
+    SearchResult     solve(const State& from, const Formula& goal,
+                           const SearchOptions& options = {}) const;
+    ValidationReport validatePlan(const State& from,
+                                  const std::vector<ActionId>& plan) const;
+    State            progress(const State& s, ActionId action,
+                              EventId observed, AgentId observer) const;
+    bool             satisfiesGoal(const State& s) const;
+
+    // Etat donné par l'appelant (texte :init EPDDL, explicite ou théorie S5
+    // finitaire), sur la tâche déjà groundée : pas de nouveau grounding.
+    State            stateFromSource(const Source& init) const;
+
+    // Pour les chercheurs (section 8.1) : l'espace de recherche lui-même.
+    std::vector<ActionId> applicableActions(const State& s) const;
+    State            apply(const State& s, ActionId action) const;  // Déf. 18
+    Formula          formula(const std::string& epddl) const;       // formule groundée
+    bool             holds(const State& s, const Formula& f) const;
+
+    // Noms et identifiants (actions groundées, événements, agents).
+    ActionId                   actionId(const std::string& name) const;
+    const std::string&         actionName(ActionId action) const;
+    std::vector<EventId>       events(ActionId action) const;
+    AgentId                    agentId(const std::string& name) const;
+
+    std::string toJson() const;  // tâche groundée, format du guide (section 6)
+
+    std::size_t numActions() const;
+    std::size_t numAtoms() const;
+    std::size_t numAgents() const;
+    std::size_t initialWorlds() const;
+
+    struct Impl;
+private:
+    std::shared_ptr<const Impl> impl_;
+};
+
+}
+#+end_src
+
+- ~Source~ : un nom (pour les messages) et un texte EPDDL en mémoire, pour
+  un programme qui produit ses tâches sans passer par des fichiers.
+- ~LoadOptions~ : dossiers de recherche des bibliothèques (option ~-L~ de
+  la commande, section 9.1), budgets de temps et de mémoire et annulation
+  pour le chargement : le grounding et l'énumération d'une théorie S5
+  peuvent eux aussi exploser ; puits de traces (8.3).
+- ~SearchOptions~ : algorithme, politiques (section 7), heuristique
+  (~GoalCount~ ou fournie par l'appelant, 8.5), budgets de temps, de noeuds
+  et de mémoire, jeton d'annulation, puits de traces (8.3), niveau de
+  statistiques ~None~, ~Basic~ ou ~Detailed~ (8.5).
+- ~SearchResult~ : statut, limite atteinte, plan (~std::vector<ActionId>~ ;
+  ~actionName~ donne les noms), statistiques (définies en 8.5).
+- ~ValidationReport~ : ~valid~, et sinon le premier pas non applicable et
+  le monde désigné où aucune précondition d'événement désigné n'est vraie,
+  ou les sous-buts encore faux à la fin.
+- ~State~ : valeur opaque et immuable, un état canonique de la tâche qui
+  l'a produit (invariant de la section 5.4). Copie gratuite, partageable
+  entre threads, comparable et hachable. Un ~State~ d'une autre tâche est
+  refusé.
+- ~ActionId~, ~EventId~, ~AgentId~ : les identifiants typés du noyau
+  (section 5.1), exposés tels quels ; les noms ne servent qu'aux
+  conversions ci-dessus.
+- ~Formula~ : poignée opaque vers une formule normalisée de la tâche.
+- ~apply~ est la mise à jour par produit (Déf. 18) : c'est exactement le
+  successeur utilisé par la recherche interne. ~progress~ est ~apply~
+  suivi d'une restriction des mondes désignés. Une seule fonction de mise
+  à jour, donc, pour la recherche, la validation et l'exécution.
+- ~solve()~ et ~validatePlan(plan)~ sans état sont exactement
+  ~solve(initialState())~ et ~validatePlan(initialState(), ...)~ (les noms
+  convertis en identifiants) : il n'y a pas deux planificateurs, le hors
+  ligne est le cas particulier du en ligne.
+- Un autre but se donne par une ~Formula~, sans recharger la tâche : un
+  hôte change de mission sans regrounder.
+
+** 8.1 Exécution en ligne
+
+Principe : *E-Planner reste une bibliothèque de fonctions pures ; la boucle
+d'exécution vit chez l'appelant.* Pas d'objet session qui change en
+cachette, pas de thread, pas d'horloge, pas d'entrées-sorties : chaque appel
+prend des valeurs et rend des valeurs, ce qui le rend testable et rejouable.
+
+Les mêmes opérations servent aux chercheurs : avec ~State~,
+~applicableActions~, ~apply~ et ~holds~, on écrit sa propre recherche ou sa
+propre heuristique en dehors d'E-Planner, sans toucher au noyau.
+
+Boucle type d'un agent qui agit, perçoit et replanifie :
+
+#+begin_src cpp
+State s = task.initialState();
+std::vector<ActionId> plan = task.solve(s, options).plan;
+while (!task.satisfiesGoal(s)) {
+    if (!task.validatePlan(s, plan).valid)
+        plan = task.solve(s, options).plan;
+    ActionId a = plan.front();
+    EventId  e = executer_et_percevoir(a);     // chez l'appelant
+    s = task.progress(s, a, e, moi);
+    plan.erase(plan.begin());
+}
+#+end_src
+
+*Progression avec observation (extension du guide).* Le guide ne définit
+que la mise à jour sans observation (Déf. 18), c'est-à-dire le cas hors
+ligne. ~progress~ l'étend ainsi, uniquement à partir des objets du guide :
+
+#+begin_quote
+Soit s un état, a une action abstraite applicable dans s, r un agent et
+e* un événement désigné de a (celui qui a réellement eu lieu, tel que r
+l'a perçu). Soit t = type_{a,s}(r) le type d'observabilité de r. Alors
+progress(s, a, e*, r) est le modèle s (x) a dont les mondes désignés sont
+les paires (w, f) telles que w est désigné dans s, w satisfait pre(f) et
+e* Q_t f, puis contracté et canonicalisé.
+#+end_quote
+
+f parcourt *tous* les événements de a, désignés ou non : un agent qui
+n'observe rien (type ~Oblivious~ d'une action privée, où seul ~nil~ est en
+relation avec e*) croit que rien ne s'est passé, ce qui est la sémantique
+attendue.
+
+- Si r observe complètement (Q_t est l'identité sur les événements),
+  il sait exactement ce qui s'est passé.
+- S'il observe partiellement, il garde son incertitude entre les
+  événements qu'il ne distingue pas de e*.
+- Les croyances des autres agents évoluent selon *leurs* types
+  d'observabilité, sans rien de plus : par exemple, un humain qui ne
+  regardait pas garde une croyance fausse.
+- Si aucune paire ne reste (observation incompatible avec le modèle), ou si
+  e* n'est pas un événement désigné de a, ~progress~ lève une erreur
+  typée : le modèle de l'appelant ne correspond pas au monde réel.
+
+Les actions EPDDL n'ont pas d'exécutant : l'hôte appelle ~progress~ aussi
+pour une action faite par un autre agent (un humain, un autre robot) qu'il
+a perçue. C'est ainsi qu'un robot suit ce qui se passe autour de lui.
+
+Limite : les faits (5.3) sont figés dans la tâche. Si l'hôte voit changer
+une chose déclarée comme fait (une porte qui s'ouvre), la tâche doit être
+rechargée ; un domaine destiné à l'exécution en ligne ne déclare donc comme
+faits que ce qui ne change vraiment jamais.
+
+Le résultat est l'état local de r (Déf. 8 du guide). ~progress~ est la
+seule extension sémantique d'E-Planner. Elle est définie ici, testée à
+part, et signalée comme telle dans ~docs/source/conformite.rst~.
+
+** 8.2 Intégration dans un hôte
+
+E-Planner est fait pour être embarqué : un agent de gAgent qui pilote le
+robot ratbot (ROS 2) en sera le premier utilisateur. *E-Planner ne sait
+rien de gAgent, de FIPA ni de ROS.* La dépendance va dans un seul sens :
+l'hôte utilise E-Planner, jamais l'inverse. L'adaptation se fait dans le
+dépôt de l'hôte, comme le module optionnel ~gagent_splanner~ de gAgent le
+fait déjà pour S-Planner :
+
+#+begin_example
+ ratbot (ROS 2) <-- compétences, perception --> agent gAgent
+                                                    |
+                                     module gagent_eplanner (dépôt gAgent)
+                                                    |
+                                               E-Planner
+#+end_example
+
+L'adaptateur de l'hôte fait trois correspondances : perception vers atomes
+(et texte EPDDL, par ~fromSources~) ; actions groundées vers compétences du
+robot ; résultat perçu vers l'événement observé de ~progress~. Les messages
+entre agents se modélisent naturellement en EPDDL : un message adressé à un
+agent est une annonce privée ou semi-privée, un message à tous est une
+annonce publique.
+
+Garanties d'E-Planner pour un hôte :
+
+- installation CMake, ~find_package(E-Planner)~, cible exportée,
+  bibliothèque statique ou partagée ;
+- seuls les symboles de l'API publique sont exportés (l'hôte peut lier
+  d'autres bibliothèques sans conflit) ;
+- tâches et états immuables, appels concurrents sûrs ;
+- budgets de temps, de noeuds et de mémoire, annulation coopérative depuis
+  un autre thread : un agent qui calcule en arrière-plan peut toujours être arrêté ;
+- aucune sortie console, aucun ~exit~, aucune variable globale modifiable ;
+  erreurs par exceptions typées ;
+- une version de l'API (numéro sémantique), vérifiable à la compilation ;
+- plateformes : Linux x86-64 et ARM64 (Raspberry Pi 4 de ratbot), mêmes
+  résultats sur les deux ;
+- dépendances fermées : Flex et Bison à la construction, une bibliothèque
+  JSON en en-têtes ; pas de Boost, rien d'autre à l'exécution.
+
+** 8.3 Diagnostics, erreurs et traces
+
+La bibliothèque n'écrit rien et n'utilise aucune bibliothèque de log
+(décision 13.7) : tout ce qu'elle a à dire passe par des valeurs, ou par un
+puits de traces fourni par l'appelant.
+
+*** Erreurs
+
+- Exceptions typées, d'une seule hiérarchie (~eplanner::Error~) :
+  ~ParseError~, ~AnalysisError~ (règle du guide violée), ~GroundingError~,
+  ~LoadError~ (fichiers, bibliothèques), ~ModelError~ (observation
+  incompatible, type d'observabilité ambigu), ~UsageError~ (~State~ d'une
+  autre tâche, identifiant inconnu) et ~InternalError~.
+- Chaque erreur porte un *code stable* (documenté, testé, jamais réutilisé
+  pour autre chose), un message, la règle du guide en cause s'il y en a
+  une, et fichier, ligne et colonne si elle vient d'un source.
+- Les erreurs des sources sont *toutes* rapportées, comme un compilateur :
+  ~ParseError~ et ~AnalysisError~ portent la liste complète des
+  ~Diagnostic~ trouvés, pas seulement le premier (le parseur se resynchronise
+  sur la parenthèse fermante de l'élément fautif).
+- ~InternalError~ signale un bug d'E-Planner (invariant du noyau violé).
+  Jamais d'~assert~ qui arrêterait le processus de l'hôte : les
+  vérifications d'invariants coûteuses sont actives en debug et sous
+  sanitizers, et lèvent ~InternalError~.
+- Manque de mémoire : en plus des budgets (section 7), la façade attrape
+  ~std::bad_alloc~ à sa frontière et le convertit : statut ~LimitReached~
+  (cause : mémoire) pour une recherche, ~LoadError~ pour un chargement.
+- Garantie forte : les opérations sont pures, donc un appel qui échoue ne
+  change rien ; la tâche et les états restent utilisables.
+- L'issue d'une recherche (insoluble, limite, annulation) n'est jamais une
+  exception : elle est dans le statut de ~SearchResult~.
+
+*** Avertissements
+
+Une liste ~Diagnostics~ (gravité, code stable, message, position) rendue
+par ~diagnostics()~ après le chargement : effets contradictoires (décision
+13.3), bibliothèque inutilisée (9.1), etc. La commande les affiche ; un
+hôte les journalise à sa manière.
+
+*** Traces
+
+Un *puits de traces* optionnel, donné dans ~LoadOptions~ et
+~SearchOptions~ :
+
+#+begin_src cpp
+struct TraceEvent {
+    Phase            phase;     // parse, analyse, ground, search, ...
+    std::string_view what;      // "start", "progress", "limit", "end", ...
+    Counters         counters;  // noeuds, frontière, états, mondes, mémoire, temps
+};
+using TraceSink = std::function<void(const TraceEvent&)>;
+#+end_src
+
+- Sans puits, rien n'est émis et rien n'est calculé pour les traces ;
+  compilées sans ~EPLANNER_TRACE~, les traces n'existent pas du tout
+  (section 8.5, activation).
+- Les événements sont structurés, jamais du texte à analyser : l'hôte
+  choisit le format et la destination.
+- Le puits est appelé dans le thread de l'appel, à une fréquence bornée
+  (début et fin de chaque phase, avancement à intervalle réglable). Il ne
+  doit pas lever d'exception ; s'il le fait, l'appel s'arrête avec cette
+  exception.
+- Une trace ne change jamais le résultat : mêmes plans, mêmes compteurs,
+  avec ou sans puits.
+- Pas de logger global, pas de ~static~ : deux tâches dans le même
+  processus ont chacune leurs traces.
+
+La commande fournit son propre puits (texte ou JSON Lines sur stderr,
+section 8.4) ; gAgent branche le sien sur son journal JSON Lines dans
+~gagent_eplanner~.
+
+** 8.4 Commande et format des plans
+
+#+begin_example
+e-planner solve    FICHIERS... [-L DIR] [options]   chercher un plan
+e-planner validate FICHIERS... --plan PLAN          vérifier et expliquer
+e-planner ground   FICHIERS... [-o tache.json]      tâche groundée (guide 6)
+e-planner check    FICHIERS...                      analyser sans grounder
+#+end_example
+
+FICHIERS est soit des sources EPDDL (section 9.1), soit un JSON du guide.
+
+- Codes de sortie distincts et documentés : plan trouvé, insoluble prouvé,
+  limite atteinte, erreur dans l'entrée, erreur interne.
+- Sorties séparées : le plan (ou le JSON demandé) seul sur stdout ; messages,
+  diagnostics et traces sur stderr.
+- Messages d'erreur au format ~fichier:ligne:colonne: erreur: message [code]~,
+  que les éditeurs savent ouvrir ; toutes les erreurs trouvées, pas
+  seulement la première.
+- ~--verbose~ affiche les phases et leurs durées ; ~--trace json~ écrit
+  tous les événements de trace en JSON Lines sur stderr.
+- Plans : une action groundée par ligne, au format de plank (~tell_C_B~),
+  pour être validés par ~plank validate~. En entrée, ~validate~ accepte
+  aussi ~(tell C B)~.
+- Sortie JSON versionnée des résultats (plan, statut, statistiques,
+  diagnostics), reprise de S-Planner.
+- L'interface imposée par l'IPC 2026 (conteneur, ligne de commande, fichier
+  de plan) est à vérifier et à suivre exactement.
+
+** 8.5 Mesures
+
+E-Planner est un outil de recherche : il servira à comparer des algorithmes,
+et probablement à la prochaine e-IPC. Mesurer fait donc partie du produit,
+au même titre que planifier.
+
+*** Statistiques
+
+Chaque ~SearchResult~ (et chaque chargement) porte des statistiques
+complètes, dont *chaque compteur a une définition écrite* dans la
+documentation (qu'est-ce qu'un noeud développé, un doublon, ...) :
+
+- temps par phase : lecture, analyse, grounding, recherche ; et dans la
+  recherche : mise à jour par produit, canonicalisation, vérification de
+  modèle, heuristique ;
+- compteurs : noeuds développés, générés, doublons, taille maximale de la
+  frontière, états stockés, mondes (maximum et moyenne par état), arêtes ;
+- mémoire : octets occupés par le stockage des états, comptés par
+  E-Planner lui-même (déterministe, identique d'une machine à l'autre) ;
+- plan : longueur, profondeur modale et taille du but.
+
+Les compteurs sont déterministes (principe de la section 2) : on compare
+deux algorithmes par leurs noeuds sur n'importe quelle machine, et par
+leurs temps sur la même machine.
+
+Horloge monotone (~std::chrono::steady_clock~) ; la commande ajoute le
+temps processeur et la mémoire résidente maximale vus par le système, que
+la bibliothèque ne mesure pas elle-même.
+
+*** Activation : à la compilation et à l'exécution
+
+Mesures et traces servent au développement, aux tests et aux campagnes ;
+en production (un robot, une exécution à l'IPC) elles doivent pouvoir ne
+rien coûter. Deux interrupteurs, indépendants :
+
+- *A la compilation* : options CMake ~EPLANNER_STATS~ (statistiques
+  détaillées et chronométrage des sous-phases) et ~EPLANNER_TRACE~ (puits
+  de traces). Désactivées, le code correspondant n'est pas compilé du tout
+  (~if constexpr~ sur une constante fixée par CMake) : coût nul, garanti
+  par construction.
+- *A l'exécution* : ~SearchOptions::stats~ vaut ~None~ (défaut), ~Basic~
+  ou ~Detailed~ ; les traces sont désactivées tant qu'aucun puits n'est
+  donné. Pour qu'un interrupteur éteint ne coûte rien non plus dans les
+  boucles chaudes, la recherche est instanciée une fois par niveau et le
+  choix est fait une seule fois, à l'entrée de ~solve~ : aucun test par
+  noeud.
+
+Ce qui reste toujours là, parce que le contrôle en a besoin : le nombre de
+noeuds (budget de noeuds), la mémoire comptée du stockage (budget mémoire),
+le temps total (budget de temps), le statut et le plan.
+
+Si l'appelant demande un niveau que la compilation n'offre pas, la
+recherche se fait quand même, sans ces mesures, et ~SearchResult~ indique
+le niveau réellement obtenu ; la commande l'affiche en avertissement. Les
+options de compilation et le niveau obtenu figurent dans le JSON des
+résultats.
+
+Défauts : les deux options sont activées dans les builds de développement,
+de test et de banc d'essai ; un build de production peut les couper.
+Règle vérifiée par les tests : activer ou couper les mesures et les traces
+ne change jamais le plan ni les compteurs de contrôle.
+
+*** Comparaisons équitables
+
+- *Heuristique fournie par l'appelant* : ~SearchOptions~ accepte une
+  heuristique externe (une fonction de ~State~ vers un entier). Un
+  chercheur compare son heuristique à ~GoalCount~ avec exactement le même
+  moteur, les mêmes politiques et les mêmes compteurs.
+- *Recherche écrite par l'appelant* : avec ~apply~, ~applicableActions~ et
+  ~holds~ (section 8.1). Un compteur optionnel (~Meter~), passé à ces
+  opérations, cumule les mêmes temps et compteurs que la recherche interne :
+  les mesures restent comparables.
+- *Validation systématique* : un plan mesuré est un plan validé ; le banc
+  d'essai le vérifie avec E-Planner et, si plank est installé, avec
+  ~plank validate~.
+
+*** Résultats reproductibles
+
+Le JSON des résultats (8.4) porte, en plus du plan et des statistiques, de
+quoi refaire la mesure : version et commit d'E-Planner, compilateur, type
+de build et options de compilation, toutes les options de recherche, et
+l'empreinte (SHA-256) de chaque fichier d'entrée. Le schéma est versionné ;
+ses champs ne changent de sens qu'avec un nouveau numéro de version.
+
+*** Banc d'essai
+
+Un outil séparé, ~e-planner-bench~ (dossier ~tools/~, hors de la
+bibliothèque), qui :
+
+- lance une liste d'instances (par exemple ~examples/e-ipc26~) avec des
+  budgets de temps et de mémoire fixés ;
+- exécute *chaque instance dans un processus à part*, avec des limites
+  imposées par le système (~setrlimit~), comme à l'IPC : un dépassement
+  de mémoire ne contamine pas les autres instances ;
+- écrit un JSON par instance et un CSV de synthèse dans un dossier de
+  campagne, avec la description de la machine (processeur, mémoire,
+  système), prêt à ranger dans ~cahier-de-labo/campagnes/~ ;
+- calcule les scores de l'IPC (couverture, score de temps, qualité des
+  plans), selon les règles publiées de la compétition.
+
+La campagne de référence, la reproduction des 66 instances du papier
+ICAPS-27, est la première faite avec cet outil.
+
+* 9. EPDDL : syntaxe (guide, section 4)
+
+Parseur Flex et Bison, sur le modèle de S-Planner, qui suit l'EBNF du
+guide. Points qui demandent de l'attention :
+
+- *Les noms sont sensibles à la casse* (guide 4.2.1), contrairement à
+  PDDL : le lexer ne convertit rien en minuscules.
+- Jetons particuliers : ~Kw.~ et ~C.~ (noms de modalité), crochets ~[ ]~ et
+  chevrons ~< >~ des modalités, ~|~ des compréhensions de liste, ~/=~,
+  mots-clés réservés (~All~, ~basic~, ~default~, ~if~, ~else-if~, ~else~,
+  types réservés ~entity~, ~object~, ~agent~, ~agent-group~, ~world~,
+  ~event~, ~obs-type~).
+- *Formules et listes sont distinctes* : ~and~ et ~forall~ pour les
+  formules, ~:and~ et ~:forall~ pour les listes (guide 4.2.2). La
+  grammaire reste LALR(1) grâce à cette distinction.
+- Trois sortes de fichiers : problème (4.3), bibliothèque de types d'action
+  (4.4), domaine (4.5). Les éléments d'un problème ou d'un domaine peuvent
+  venir dans n'importe quel ordre et certains se répètent (ils s'unissent,
+  guide 5.1).
+- Constructions à couvrir : exigences ; objets, agents et groupes
+  d'agents ; types, ~either~, sous-types ; prédicats et faits (~:fact~) ;
+  constantes (objets et agents) ; état initial explicite (~:worlds~,
+  ~:relations~, ~:labels~, ~:designated~) ou théorie S5 finitaire ;
+  ~:facts-init~ ; buts multiples ; types d'action (événements, types
+  d'observabilité, relations, désignés, conditions d'événements) ;
+  événements (paramètres, précondition, effets littéraux, ~when~, ~iff~) ;
+  actions (paramètres par compréhension, type d'action et ses événements,
+  conditions d'observabilité statiques, si-sinon et ~default~).
+
+** 9.1 Chargement des fichiers
+
+Une tâche comprend un problème, un domaine et zéro, une ou plusieurs
+bibliothèques de types d'action (T = (Prob, Dom, Libs), guide 5). Un
+domaine sans bibliothèque n'utilise que le type ~basic~.
+
+~SpecificationLoader~ (module ~epddl~) produit une
+~Specification { problem, domain, libraries }~ selon ces règles :
+
+1. La nature de chaque source est lue dans son en-tête
+   (~problem~, ~domain~ ou ~action-type-library~), pas dans sa position :
+   les fichiers se donnent dans n'importe quel ordre.
+2. Il faut exactement un problème, un domaine, et des bibliothèques de noms
+   distincts.
+3. Les liens se résolvent par nom : le ~(:domain ...)~ du problème est le
+   nom du domaine ; chaque nom de ~(:action-type-libraries ...)~ est celui
+   d'une bibliothèque fournie.
+4. Une bibliothèque citée mais absente est cherchée, si l'utilisateur l'a
+   demandé, dans les dossiers ~-L~ (dans leur ordre) sous le nom
+   ~<nom>.epddl~, et le nom déclaré dans le fichier doit être ~<nom>~.
+   Aucune recherche implicite.
+5. Une bibliothèque fournie mais non utilisée produit un avertissement.
+6. Les exigences des trois niveaux s'additionnent.
+
+Chaque position d'erreur porte le nom de son fichier.
+
+* 10. EPDDL : analyse
+
+Une passe séparée, après le parseur, qui produit une spécification typée
+non groundée. Elle vérifie tout ce que le guide impose avant le grounding :
+
+- *Exigences* (guide 4.6) : la liste complète, leurs implications (par
+  exemple ~:finitary-S5-theories~ implique ~:common-knowledge~ et
+  ~:knowing-whether~) et leurs abréviations (~:del~,
+  ~:general-preconditions~, ...) forment un treillis calculé une fois. Chaque
+  construction de la grammaire marquée d'une exigence dans l'EBNF est
+  refusée si l'exigence n'est pas déclarée. Sans exigence, ~:pal~ (le
+  fragment de base, guide 4.1).
+- Résolution des noms par portées, types et compatibilité de types
+  (Déf. 22).
+- Les conditions des compréhensions de liste ne portent que sur des faits,
+  sans modalité (guide 4.2.2).
+- Conditions d'événements des types d'action (~:trivial-postconditions~,
+  ~:propositional-precondition~, ...) vérifiées à l'instanciation.
+- Les quatre règles des conditions d'observabilité (guide 4.5.3) : une
+  condition par agent sauf défaut, pas de doublon, un ~else~ ou un défaut
+  pour chaque si-sinon, au plus un défaut.
+- Type d'action ~basic~ implicite quand le domaine n'importe aucune
+  bibliothèque.
+- Les faits restent des faits : aucun effet ne porte sur un prédicat
+  déclaré ~:fact~, et une étiquette d'un état initial explicite ne
+  contredit pas ~:facts-init~.
+- L'état initial respecte les exigences déclarées : un seul monde désigné
+  sans ~:multi-pointed-models~ ; des relations d'équivalence (S5) sans
+  ~:general-frames~ ; toutes les étiquettes distinctes pour une théorie S5
+  finitaire.
+
+Chaque erreur donne fichier, ligne, colonne et la règle du guide violée.
+
+* 11. Grounding : sémantique (guide, section 5)
+
+Le module ~ground~ implémente les définitions du guide, une fonction par
+définition :
+
+- *Atomes* : instanciation des signatures de prédicats sur les entités
+  compatibles (5.1). Les faits sont séparés.
+- *Listes et formules* (Déf. 24) : ensemble des tuples induit par une
+  compréhension (évalué sur les faits du problème), expansion des listes,
+  traduction tau des formules (quantificateurs développés en conjonctions et
+  disjonctions, ~=~ et ~/=~ évalués, index de modalité résolus, ~All~ = Ag).
+- *But* : conjonction des traductions de tous les ~:goal~ (5.2).
+- *Etat initial explicite* (5.2) : mondes, relations par expansion de
+  listes, étiquettes avec les faits ajoutés, mondes désignés.
+- *Théorie S5 finitaire* (5.2) : mondes = valuations qui satisfont
+  psi_worlds ; arêtes de i retirées entre mondes qui diffèrent sur une
+  formule d'un ~[C. All] ([Kw. i] phi)~ ; désignés = mondes qui satisfont
+  psi_design. Les mondes sont *énumérés comme modèles de psi_worlds*
+  (recherche avec propagation sur les atomes qui ne sont pas des faits),
+  jamais en parcourant les 2^|P| valuations de M^univ.
+- *Actions* (5.3) : pour chaque tuple de paramètres, liaison des
+  événements aux variables du type d'action, relations abstraites par
+  expansion de listes, préconditions, postconditions par les ensembles
+  Cond_p (littéral, ~when~, ~iff~), conditions d'observabilité obs_i(t)
+  issues des déclarations statiques, si-sinon et défaut.
+
+Le résultat est une ~Task~ (Déf. 19), identique à celle qu'on lirait du
+JSON de la même tâche.
+
+Le grounding respecte les budgets et l'annulation de ~LoadOptions~ : le
+nombre d'instances d'actions et de mondes d'une théorie S5 peut être
+exponentiel. Les faits ne changent jamais, d'où deux filtrages exacts dès
+le grounding : un événement dont la précondition devient fausse une fois
+les faits remplacés est retiré de son action (aucune paire ne le
+contiendra) ; une action qui n'a plus d'événement désigné est écartée.
+
+* 12. Tests
+
+- *Conformité au guide* : chaque exemple du guide devient un test. Par
+  exemple, l'état initial explicite du listing 4 et la théorie S5 finitaire
+  du listing 5 doivent donner le même état canonique (exemples 17 et 18) ;
+  les exemples 7, 8, 9, 10 et 13 donnent l'état attendu après mise à jour ;
+  l'exemple 16 donne la formule traduite attendue ; l'exemple 19 donne les
+  actions abstraites attendues. Chaque test cite la définition qu'il
+  vérifie.
+- Unitaires par module.
+- Propriétés sur des modèles aléatoires : la forme canonique ne dépend pas
+  de la numérotation des mondes ; deux modèles bisimilaires ont la même ;
+  deux modèles non bisimilaires ont des formes différentes. Propositions 1
+  et 2 du guide : la mise à jour abstraite égale la mise à jour standard de
+  l'action induite.
+- Différentiels contre plank : pour chaque instance de l'IPC, la tâche
+  groundée par E-Planner et l'export JSON de plank sont comparés (états
+  initiaux par forme canonique, actions et formules après normalisation).
+- Bout en bout sur les 100 instances, chaque plan validé par
+  ~plank validate~ et par la validation d'E-Planner.
+- Reproduction du papier ICAPS-27 : GBFS avec les politiques de DEPTH-fix
+  doit résoudre les mêmes 66 instances.
+- ~progress~ : tests à part, puisque c'est une extension (section 8.1) ;
+  avec observation complète il égale ~apply~ restreint à e*, et un agent
+  ~Oblivious~ retrouve son état d'avant.
+- Concurrence : plusieurs ~solve~ simultanés sur la même tâche, sous TSan.
+- Erreurs : chaque code d'erreur a au moins un test qui le déclenche.
+- Instrumentation : mêmes plans et mêmes compteurs de contrôle avec et sans
+  mesures ni traces, à l'exécution comme à la compilation (la CI construit
+  les deux variantes) ; surcoût des mesures mesuré et publié.
+- Builds avec ASan, UBSan et TSan ; vérification du déterminisme, y compris
+  entre x86-64 et ARM64.
+
+* 13. Décisions
+
+Principe : quand le guide ou les usages laissent un choix, on prend
+l'option stricte. Elle peut s'assouplir plus tard sans casser personne ;
+l'inverse le ferait.
+
+1. *Recherche des bibliothèques.* Fichiers donnés explicitement, plus une
+   recherche demandée par ~-L DIR~ (section 9.1). Aucune recherche
+   implicite.
+2. *Type d'observabilité dans un état multi-pointé.* La Déf. 16 garantit
+   que, dans chaque monde, exactement une condition obs_i(t) est vraie. Mais
+   type_{a,s}(i) demande que s satisfasse obs_i(t), donc qu'elle soit vraie
+   dans *tous* les mondes désignés. Si une condition d'observabilité non
+   statique est vraie dans un monde désigné et fausse dans un autre, aucun
+   type ne convient. plank prend alors silencieusement le premier type
+   déclaré. Décision : *erreur explicite*, qui nomme l'action, l'agent et
+   les mondes désignés en cause. A vérifier d'abord sur les 100 instances ;
+   si le cas s'y présente, la question est soumise aux auteurs du guide.
+3. *Effets contradictoires.* Si un événement contient (p) et (not (p)),
+   post(e, p) est la conjonction de vrai et faux, donc faux : on applique le
+   guide, et on émet un *avertissement* avec la position dans le fichier.
+4. *Noms des actions groundées.* Le guide ne fixe pas leur forme ; on
+   garde celle de plank (~tell_C_B~) pour rester compatible avec l'IPC.
+5. *Licence.* GPL-3, comme S-Planner ; plank, utilisé seulement comme
+   référence de test, est sous MIT.
+6. *Langues.* Code et commentaires en anglais, documentation en français.
+7. *Pas de bibliothèque de log.* Ni Boost.Log ni spdlog : leur état global
+   contredit le principe "aucune variable globale modifiable", ils
+   imposeraient un second système de journal à l'hôte (gAgent a le sien) et
+   ajouteraient une dépendance. A la place, un puits de traces fourni par
+   l'appelant (section 8.3), comme le font SQLite ou libcurl. La STL n'offre
+   rien d'équivalent (C++23 n'a que ~std::print~).
+
+* 14. Questions ouvertes
+
+1. *Représentation des relations.* Une matrice de bits n x n par agent est
+   simple mais coûte n au carré ; une partition (une classe par monde) suffit
+   quand la relation est une équivalence, ce qui est fréquent en S5 mais pas
+   garanti après une action privée. A trancher au jalon 2 en mesurant le
+   nombre de mondes et la forme des relations sur les 100 instances.
+2. *Décomposition du but.* Garder exactement celle de DEPTH pour la
+   reproduction, puis l'étudier comme sujet de recherche.
+
+* 15. Jalons
+
+1. Squelette : CMake, options (dont ~EPLANNER_STATS~ et ~EPLANNER_TRACE~),
+   sanitizers, CI (x86-64 et ARM64, avec et sans instrumentation),
+   conventions.
+2. Noyau DEL et lecteur JSON (guide, section 6), testés contre plank et sur
+   les exemples du guide.
+3. Recherche, statistiques et banc d'essai (section 8.5) ; reproduction
+   des 66 instances du papier, première campagne du cahier de labo.
+4. Parseur et analyse EPDDL (guide, section 4), sur les 100 instances et les
+   listings du guide.
+5. Grounding (guide, section 5), testé contre les exports de plank.
+6. Façade, commande, validation expliquée, JSON des résultats, matrice de
+   conformité, documentation.
+7. API en ligne et API des chercheurs (section 8.1) : ~State~, ~apply~,
+   ~holds~, ~progress~, ~stateFromSource~, planification depuis un état.
+8. Mémoire et performance, mesurées sur les 100 instances.

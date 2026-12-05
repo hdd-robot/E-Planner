@@ -1,0 +1,12 @@
+/* Largeur du texte : le theme Read the Docs la limite a 800 px. 1100 px
+   laissent la place aux tableaux et aux blocs de code. */
+.wy-nav-content {
+    max-width: 1100px;
+}
+
+/* Tableaux : le theme interdit le retour a la ligne dans les cellules ;
+   on laisse le texte long passer a la ligne. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+    white-space: normal;
+}

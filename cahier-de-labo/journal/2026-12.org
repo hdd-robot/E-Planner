@@ -1,0 +1,91 @@
+#+TITLE: Cahier de labo E-Planner -- décembre 2026
+
+* 2026-12-05 -- Naissance du projet
+S-Planner (planificateur classique PDDL) est abandonné ; il sert de base
+d'architecture à un nouveau planificateur, uniquement épistémique :
+E-Planner. Pas de code commun entre les deux.
+
+Relu en détail avant de décider : S-Planner (commit f7946a2), DEPTH-fix,
+plank (commit 5a78f40) et le guide EPDDL (arXiv:2601.20969v2, lu en entier).
+Dans plank, la contraction par bisimulation est désactivée (=bisimulator::contract=
+rend l'état tel quel), et la mise à jour par produit numérote les mondes dans
+un ordre non déterministe : deux raisons de ne pas reprendre son noyau.
+
+Constat sur le guide : la Déf. 16 garantit qu'une seule condition
+d'observabilité est vraie dans chaque monde, pas dans tous les mondes
+désignés à la fois. Si une condition non statique diffère entre deux mondes
+désignés, aucun type ne convient ; plank prend alors le premier type déclaré
+(=calculate_agents_obs_type=), sans rien signaler. Décision : erreur
+explicite (architecture, décision 13.2), à vérifier sur les 100 instances au
+jalon 2.
+
+Revue de l'architecture : la première définition de =progress= ne gardait
+que les événements désignés, ce qui donnait un état vide pour un agent qui
+n'observe rien (type Oblivious d'une action privée). Corrigée : on garde
+tous les événements f en relation avec l'événement observé. Autres ajouts
+de la revue : stockage des états propre à chaque recherche (la tâche reste
+figée), budget mémoire, diagnostics rendus par valeur, API des chercheurs,
+commande et format des plans.
+
+Décisions du jour (architecture, section 13) : fichiers donnés
+explicitement plus =-L DIR= ; type d'observabilité ambigu = erreur ; effets
+contradictoires = lettre du guide plus avertissement ; noms des actions à la
+façon de plank ; GPL-3 ; code en anglais, documentation en français.
+E-Planner reste une bibliothèque autonome, qui ne sait rien de gAgent, de
+FIPA ni de ROS.
+
+* 2026-12-05 -- Instances de l'IPC 2026
+Copie exacte du dépôt officiel ipc2026-epistemic/benchmarks (commit
+=24b173b=, identique à =origin/main= ce jour) dans =examples/e-ipc26= : 100
+problèmes, 11 domaines, 3 bibliothèques, licence MIT. Copie plutôt que
+sous-module : tests sans réseau et version figée. Le domaine
+=2-intermediate/cloud-scheduling= a des tirets longs en commentaire ; gardé
+tel quel pour rester identique à l'original (exception notée dans
+=examples/README.md=).
+
+* 2026-12-05 -- Dernière relecture de l'architecture
+Corrections : la forme canonique compare les étiquettes par leur contenu,
+pas par leur =LabelId= (sinon deux recherches donneraient deux formes
+différentes du même état) ; les formules créées après le chargement ont
+leur propre arène (la tâche reste figée) ; le déterminisme ne promet plus
+l'indépendance vis-à-vis de l'ordre des déclarations, puisque l'ordre des
+actions départage les ex aequo ; l'ordre des actions est fixé et documenté.
+Ajouts : but donné à =solve= sans recharger la tâche, plan rendu en
+identifiants, =fromJsonSource=, budget mémoire dans les garanties, filtrage
+exact des événements par les faits, vérification que les faits restent des
+faits.
+
+L'architecture quitte la documentation Sphinx pour le cahier, au format
+Org : =cahier-de-labo/architecture.org=. La documentation Sphinx ne garde
+que ce qui sert à l'utilisateur.
+
+* 2026-12-05 -- Erreurs, avertissements et traces
+Pas de bibliothèque de log (ni Boost.Log ni spdlog) : leur état global
+contredit nos principes et imposerait un second journal à l'hôte. A la
+place, un puits de traces structuré fourni par l'appelant (architecture,
+section 8.3 et décision 13.7). Ajouts côté erreurs : codes stables, toutes
+les erreurs des sources rapportées d'un coup, =InternalError= au lieu
+d'=assert=, =std::bad_alloc= converti à la frontière de la façade, garantie
+forte. Côté commande : stdout pour le plan seul, stderr pour le reste,
+format =fichier:ligne:colonne=, =--verbose= et =--trace json=.
+
+Incident de conversion : en passant l'architecture en Org, la correction des
+gras sur plusieurs lignes avait aussi mangé les =**= des sous-titres (5.1 à
+9.1 étaient devenus des sections de premier niveau). Repéré à la relecture,
+corrigé, structure vérifiée avec Emacs (15 sections, 14 sous-sections).
+
+* 2026-12-05 -- Mesures
+E-Planner est un produit de recherche, qui servira sans doute à la
+prochaine e-IPC : la mesure entre dans l'architecture (section 8.5).
+Statistiques définies une à une et déterministes ; heuristique fournie par
+l'appelant pour comparer à moteur égal ; compteur =Meter= pour une
+recherche écrite hors d'E-Planner ; résultats qui portent de quoi refaire
+la mesure ; banc d'essai =e-planner-bench= (un processus par instance,
+limites système, scores de l'IPC), livré au jalon 3 avec la reproduction
+des 66 instances.
+Précision demandée le même jour : mesures et traces sont optionnelles, et
+désactivables à la compilation (options CMake =EPLANNER_STATS= et
+=EPLANNER_TRACE=, code non compilé) comme à l'exécution (niveau =None=,
+=Basic= ou =Detailed=, recherche instanciée par niveau pour ne rien tester
+par noeud). Seuls les compteurs nécessaires aux budgets restent toujours
+actifs.
