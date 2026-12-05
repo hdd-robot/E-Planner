@@ -18,7 +18,8 @@ cmake --build build -j
 ctest --test-dir build
 ```
 
-Dépendances : compilateur C++17, CMake 3.16, Catch2 v3 pour les tests. Les
+Dépendances : compilateur C++17, CMake 3.16, Flex et Bison à la
+construction, Catch2 v3 pour les tests. Les
 options et l'installation sont décrites dans la documentation
 (`docs/source/installation.rst`).
 

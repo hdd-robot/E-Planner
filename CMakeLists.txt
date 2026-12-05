@@ -61,6 +61,21 @@ endforeach()
 configure_file(src/core/BuildConfig.hpp.in
                ${EPLANNER_GENERATED}/src/core/BuildConfig.hpp @ONLY)
 
+# -- EPDDL parser (architecture, section 9) ------------------------------------
+find_package(BISON 3.5 REQUIRED)
+find_package(FLEX 2.6 REQUIRED)
+set(EPLANNER_PARSER_DIR ${EPLANNER_GENERATED}/src)
+BISON_TARGET(EpddlParser src/epddl/epddl_parser.y ${EPLANNER_PARSER_DIR}/epddl_parser.cpp
+    DEFINES_FILE ${EPLANNER_PARSER_DIR}/epddl_parser.hpp
+    COMPILE_FLAGS "-Wall -Werror")
+FLEX_TARGET(EpddlLexer src/epddl/epddl_lexer.l ${EPLANNER_PARSER_DIR}/epddl_lexer.cpp
+    DEFINES_FILE ${EPLANNER_PARSER_DIR}/epddl_lexer.hpp)
+ADD_FLEX_BISON_DEPENDENCY(EpddlLexer EpddlParser)
+# Generated code gets no project warnings: they are about our code, not
+# about the output of Flex and Bison.
+set_source_files_properties(${BISON_EpddlParser_OUTPUTS} ${FLEX_EpddlLexer_OUTPUTS}
+    PROPERTIES COMPILE_OPTIONS "-w")
+
 # -- Internal code -------------------------------------------------------------
 # Everything but the public API, as an object library: linked into
 # libeplanner and, directly, into the tests (which need internal symbols that
@@ -73,6 +88,9 @@ add_library(eplanner_internal OBJECT
     src/del/ModelChecker.cpp
     src/del/State.cpp
     src/del/Update.cpp
+    src/epddl/Parser.cpp
+    ${BISON_EpddlParser_OUTPUTS}
+    ${FLEX_EpddlLexer_OUTPUTS}
 )
 set_target_properties(eplanner_internal PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(eplanner_internal PUBLIC cxx_std_17)
@@ -113,6 +131,15 @@ set_target_properties(eplanner PROPERTIES
 set_target_properties(eplanner_internal PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
+# GCC ignores the visibility of enumerations: their type information and the
+# standard templates instantiated on them would be exported. The version
+# script lists the public API and makes every other symbol local.
+if(BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(eplanner PRIVATE
+        -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/cmake/eplanner.map)
+    set_property(TARGET eplanner APPEND PROPERTY LINK_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/eplanner.map)
+endif()
 target_compile_features(eplanner PUBLIC cxx_std_17)
 target_compile_options(eplanner PRIVATE ${EPLANNER_WARNINGS})
 target_include_directories(eplanner
@@ -178,7 +205,12 @@ if(EPLANNER_BUILD_TESTS)
         tests/unit/del/test_model_checking.cpp
         tests/unit/del/test_canonicalize.cpp
         tests/unit/del/test_update.cpp
+        tests/unit/epddl/test_parser_instances.cpp
+        tests/unit/epddl/test_parser_guide.cpp
+        tests/unit/epddl/test_parser_errors.cpp
     )
+    target_compile_definitions(e-planner-tests PRIVATE
+        EPLANNER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_options(e-planner-tests PRIVATE ${EPLANNER_WARNINGS})
     target_link_libraries(e-planner-tests PRIVATE
         eplanner_internal eplanner Catch2::Catch2WithMain)
@@ -205,4 +237,10 @@ if(EPLANNER_BUILD_TESTS)
     add_test(NAME cli.no-argument COMMAND e-planner)
     add_test(NAME cli.unknown-command COMMAND e-planner frobnicate)
     set_tests_properties(cli.no-argument cli.unknown-command PROPERTIES WILL_FAIL TRUE)
+
+    # A shared library exports the public API only.
+    if(BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME exports COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check-exports.sh
+                 $<TARGET_FILE:eplanner>)
+    endif()
 endif()

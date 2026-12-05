@@ -1,0 +1,13 @@
+/* Symbols exported by a shared libeplanner (architecture, section 8.2):
+ * the public API, one line per function or class, nothing else. A new
+ * public function is added here; scripts/check-exports.sh checks that no
+ * internal symbol is exported. */
+{
+  global:
+    extern "C++" {
+      "eplanner::version()";
+      "eplanner::buildInfo()";
+    };
+  local:
+    *;
+};

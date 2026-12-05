@@ -45,10 +45,21 @@ décision 13.2, et sur des modèles aléatoires contre une bisimulation naïve.
 Trois incohérences relevées dans le guide (journal, 2026-12-05), à signaler
 à ses auteurs.
 
-* TODO Jalon 3 -- Parseur et analyse EPDDL
+* EN-COURS Jalon 3 -- Parseur et analyse EPDDL
 
 Flex et Bison, guide section 4 ; sur les 100 instances et les listings du
 guide. Pas de JSON en entrée, pas de plank (architecture, décision 13.9).
+
+** FAIT Syntaxe                                                   :2026-12-05:
+Scanner Flex réentrant, grammaire Bison LALR(1) sans conflit, arbre
+syntaxique avec positions, reprise sur erreur par élément. Les 114 fichiers
+des instances (100 problèmes, 11 domaines, 3 bibliothèques) et les listings
+1 à 12 du guide sont lus sans diagnostic.
+
+** TODO Analyse (architecture, section 10)
+Exigences et leur treillis, résolution des noms et des types, faits,
+conditions d'événements, conditions d'observabilité, état initial ;
+chargement des trois fichiers (section 9.1).
 
 * TODO Jalon 4 -- Grounding
 

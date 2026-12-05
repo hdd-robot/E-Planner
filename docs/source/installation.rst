@@ -6,13 +6,15 @@ Dépendances
 
 - un compilateur C++17 (GCC 11 ou plus, ou Clang 14 ou plus) ;
 - CMake 3.16 ou plus ;
+- Flex 2.6 et Bison 3.5 ou plus, à la construction seulement (parseur
+  EPDDL) ;
 - Catch2 version 3, seulement pour les tests.
 
 Sur Ubuntu 24.04 :
 
 .. code-block:: console
 
-   $ sudo apt install build-essential cmake catch2
+   $ sudo apt install build-essential cmake flex bison catch2
 
 E-Planner se construit sur Linux x86-64 et ARM64 (par exemple un Raspberry
 Pi 4), avec les mêmes résultats sur les deux.

@@ -175,3 +175,40 @@ Incohérences relevées dans le guide (arXiv:2601.20969v2) :
    psi_blocks and psi_obs" ; d'après le texte qui suit, il faut lire
    "not Distracted(i) and psi_blocks and psi_obs".
 A signaler aux auteurs du guide.
+
+* 2026-12-05 -- CI du jalon 2
+Commit =c021586= poussé : 9 jobs sur 9 réussis, dont ARM64. Les formes
+canoniques et les tests aléatoires (graines fixes) donnent donc les mêmes
+résultats sur x86-64 et ARM64.
+
+* 2026-12-05 -- Jalon 3 : la syntaxe
+Fait : scanner Flex réentrant (aucun état global, testé avec 8 threads sous
+TSan), grammaire Bison sans conflit, arbre syntaxique avec positions,
+reprise sur erreur par élément de premier niveau. Lus sans diagnostic : les
+114 fichiers des instances et les listings 1 à 12 du guide.
+
+Ecarts entre l'EBNF du guide et ses listings ou les instances ; la
+grammaire accepte les deux formes :
+1. =:observability-types= : l'EBNF n'a pas de parenthèses autour des noms,
+   les listings et les instances en ont.
+2. =:conditions= : l'EBNF n'a pas de parenthèses autour des mots-clés d'un
+   événement, les instances en ont (=?e (:trivial-event)=).
+3. =:precondition= : l'EBNF écrit =( <formula> )=, les listings et les
+   instances une formule seule.
+4. Etiquettes : l'EBNF n'admet que des noms dans les atomes, les instances
+   y mettent des variables d'un =:forall=.
+5. =basic= est un mot réservé selon le guide, mais une bibliothèque de
+   l'IPC s'appelle =basic= : il est lu comme un nom.
+Remarques sur le guide et les instances, pour l'analyse :
+- Listing 2 : avec la règle =x+ - type=, lecture-room1, lecture-room2,
+  plenary-room et room sont de type programme ; il manque sans doute un
+  =- room=.
+- =selective-communication/problems/sc-03-04.epddl= : la relation de A est
+  donnée deux fois et celle de B manque ; l'analyse devra le signaler.
+
+Visibilité : GCC ignore la visibilité des énumérations (vérifié sur un
+exemple minimal, même avec =#pragma GCC visibility=) ; deux symboles de
+l'arbre syntaxique sortaient de la bibliothèque partagée. Corrigé par un
+script de versions (=cmake/eplanner.map=) qui ne laisse que l'API publique,
+et vérifié par un nouveau test (=exports=).
+

@@ -558,6 +558,12 @@ Garanties d'E-Planner pour un hôte :
   résultats sur les deux ;
 - dépendances fermées : Flex et Bison à la construction, une bibliothèque
   JSON en en-têtes ; pas de Boost, rien d'autre à l'exécution.
+- symboles exportés : l'API publique seulement. Les en-têtes publics
+  marquent leurs déclarations ~EPLANNER_API~ et tout le reste est compilé
+  caché ; comme GCC ignore la visibilité des énumérations, la bibliothèque
+  partagée est liée avec un script de versions (~cmake/eplanner.map~) qui
+  liste l'API publique et rend tout le reste local. Le test ~exports~
+  (~scripts/check-exports.sh~) le vérifie.
 
 ** 8.3 Diagnostics, erreurs et traces
 
@@ -795,6 +801,21 @@ Points qui demandent de l'attention :
   (4.4), domaine (4.5). Les éléments d'un problème ou d'un domaine peuvent
   venir dans n'importe quel ordre et certains se répètent (ils s'unissent,
   guide 5.1).
+- *Le guide et les instances.* Là où l'EBNF du guide diffère de ses
+  listings et des instances de l'IPC 2026, la grammaire accepte les deux
+  formes (chaque cas est commenté dans ~epddl_parser.y~) :
+  ~:observability-types (F O)~ avec ou sans parenthèses, les mots-clés de
+  ~:conditions~ avec ou sans parenthèses, ~:precondition <formule>~ sans
+  parenthèses en plus, des variables dans les atomes des étiquettes (pour
+  ~:forall~). ~basic~ est lu comme un nom (une bibliothèque de l'IPC
+  s'appelle ainsi) ; l'analyse lui donne son sens.
+- *Reprise sur erreur.* Le scanner compte les parenthèses ; après une
+  erreur de syntaxe, il saute jusqu'à la parenthèse qui ferme l'élément de
+  premier niveau fautif (profondeur 1) et rend le jeton ~ITEM_RECOVERED~,
+  attendu par les règles ~item: error ITEM_RECOVERED~. Une erreur par
+  élément fautif, et le reste du fichier est lu.
+- *Codes des diagnostics* : ~module.cause~, par exemple ~parse.syntax~,
+  ~parse.character~, ~parse.event-condition~, ~load.unreadable~.
 - Constructions à couvrir : exigences ; objets, agents et groupes
   d'agents ; types, ~either~, sous-types ; prédicats et faits (~:fact~) ;
   constantes (objets et agents) ; état initial explicite (~:worlds~,
