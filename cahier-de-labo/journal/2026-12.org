@@ -257,3 +257,37 @@ Remarque : le listing 5 du guide est un extrait (pas d'objets, et ses
 =:facts-init= sur des salles viennent d'un autre exemple) ; il n'est pas
 analysable seul.
 
+* 2026-12-05 -- Jalon 3 : règles du guide
+Commit des noms et types (=a34fbfe=) poussé : CI verte, 9 jobs sur 9.
+
+Fait : passe des règles (=Rules.cpp=), après les noms et les types, et
+expansion des listes (=Expansion.cpp=, Déf. 24) pour les relations et les
+étiquettes de l'état initial. Chaque règle a ses tests.
+
+Instances : 98 problèmes sur 100 passent. =sc-03-04= et =sc-04-05=
+(selective-communication) donnent deux relations à A et aucune à B : c'est
+une faute de frappe, mais selon le guide (5.2) la relation de B est vide,
+donc pas S5, et le problème est invalide. L'analyse les refuse avec deux
+erreurs claires ; le test des instances attend exactement celles-ci.
+
+Ecarts dans le guide :
+1. Les listings oublient des exigences : listing 12 emploie =/== sans
+   =:equality= ; le but du listing 4 demande =:modal-goals= et
+   =:common-knowledge=. Le test du guide vérifie ces quatre manques, puis
+   analyse le listing complété.
+2. Le listing 8 emploie des exigences qui n'existent pas dans la liste de
+   4.6 (=:generic-preconditions=, =:generic-goals=,
+   =:propositional-postconditions=, =:propositional-obs-conditions=).
+3. =imply= : l'EBNF demande disjunctive-req, le texte negative-req. Choix :
+   l'EBNF (negative-req implique disjunctive-req, donc rien de ce que le
+   texte accepte n'est refusé).
+4. Le type =private= du listing 7 n'est pas S5 et sa bibliothèque ne
+   déclare pas de cadre : les relations des types d'action ne sont donc
+   pas contraintes ; seules celles de l'état initial le sont.
+
+Choix :
+- Effet négatif sans exigence (=<literal>= n'est pas annoté ; listing 11).
+- Règles 1 et 2 des conditions d'observabilité au grounding : la liste
+  dépend des paramètres de chaque action.
+- Une exigence manquante est signalée une fois, là où elle sert d'abord.
+

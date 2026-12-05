@@ -45,7 +45,7 @@ décision 13.2, et sur des modèles aléatoires contre une bisimulation naïve.
 Trois incohérences relevées dans le guide (journal, 2026-12-05), à signaler
 à ses auteurs.
 
-* EN-COURS Jalon 3 -- Parseur et analyse EPDDL
+* FAIT Jalon 3 -- Parseur et analyse EPDDL
 
 Flex et Bison, guide section 4 ; sur les 100 instances et les listings du
 guide. Pas de JSON en entrée, pas de plank (architecture, décision 13.9).
@@ -68,9 +68,12 @@ réunies, résolution des noms par portées dans chaque construction, type
 d'action =basic=. Les 100 problèmes de l'IPC et le listing 4 du guide
 (avec ses domaine et bibliothèque) passent l'analyse.
 
-** TODO Règles du guide
-Exigences de chaque construction, compréhensions sur des faits, conditions
-d'événements, conditions d'observabilité, état initial.
+** FAIT Règles du guide                                           :2026-12-05:
+Exigences de chaque construction, formules de liste sur des faits,
+connaissance commune statique, faits inchangés, conditions d'événements,
+règles 3 et 4 des conditions d'observabilité, état initial (cadres S5 ou
+KD45, théories S5 finitaires). 98 problèmes de l'IPC passent ; sc-03-04 et
+sc-04-05 sont refusés (faute de frappe dans les instances).
 
 * TODO Jalon 4 -- Grounding
 

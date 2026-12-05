@@ -6,6 +6,8 @@
 // checked further.
 #include "epddl/Analysis.hpp"
 
+#include "epddl/Rules.hpp"
+
 #include <algorithm>
 #include <memory>
 #include <utility>
@@ -727,6 +729,9 @@ void Analyzer::checkProblem() {
 AnalysisResult analyze(Specification specification) {
     Analyzer analyzer(specification);
     analyzer.run();
+    // The rules need correct names and types.
+    if (!core::hasErrors(analyzer.diagnostics))
+        checkRules(specification, analyzer.symbols, analyzer.diagnostics);
     AnalysisResult result;
     if (!core::hasErrors(analyzer.diagnostics))
         result.analysis = Analysis{std::move(specification), std::move(analyzer.symbols)};

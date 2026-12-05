@@ -881,20 +881,39 @@ non groundée. Elle vérifie tout ce que le guide impose avant le grounding :
 - Les conditions des compréhensions de liste ne portent que sur des faits,
   sans modalité (guide 4.2.2).
 - Conditions d'événements des types d'action (~:trivial-postconditions~,
-  ~:propositional-precondition~, ...) vérifiées à l'instanciation.
-- Les quatre règles des conditions d'observabilité (guide 4.5.3) : une
-  condition par agent sauf défaut, pas de doublon, un ~else~ ou un défaut
-  pour chaque si-sinon, au plus un défaut.
+  ~:propositional-precondition~, ...) vérifiées sur les déclarations des
+  événements qu'une action lie (elles sont syntaxiques). ~basic~ demande
+  ~:trivial-postconditions~ : une action ~basic~ est purement épistémique.
+- Les quatre règles des conditions d'observabilité (guide 4.5.3) : un
+  ~else~ ou un défaut pour chaque si-sinon (3) et au plus un défaut, jamais
+  sous ~:forall~ (4) dans l'analyse ; une condition par agent sauf défaut
+  (1) et pas de doublon (2) au grounding, car la liste dépend des
+  paramètres de chaque action. Sans condition d'observabilité, le type
+  d'action ne doit avoir qu'un type d'observabilité.
 - Type d'action ~basic~ toujours disponible, et réservé : la grammaire
   (4.5.3) et le listing 12 l'utilisent avec une bibliothèque, bien que la
   section 5.3 ne le prévoie que sans.
 - Les faits restent des faits : aucun effet ne porte sur un prédicat
   déclaré ~:fact~, et une étiquette d'un état initial explicite ne
   contredit pas ~:facts-init~.
-- L'état initial respecte les exigences déclarées : un seul monde désigné
-  sans ~:multi-pointed-models~ ; des relations d'équivalence (S5) sans
-  ~:general-frames~ ; toutes les étiquettes distinctes pour une théorie S5
-  finitaire.
+- L'état initial respecte les exigences déclarées : un seul ~:init~, au
+  plus un ~:facts-init~ ; un seul monde désigné sans
+  ~:multi-pointed-models~ ; au plus une relation par agent, et un agent
+  sans relation a la relation vide (guide 5.2) ; des relations S5 sans
+  ~:KD45-frames~ ni ~:general-frames~, KD45 avec ~:KD45-frames~ ; les
+  formules d'une théorie S5 finitaire ont les cinq formes de 4.3.2.
+- Les relations des types d'action ne sont pas contraintes : le type
+  ~private~ du listing 7 n'est pas S5 et sa bibliothèque ne déclare ni
+  ~:KD45-frames~ ni ~:general-frames~.
+- Pour cela l'analyse développe les listes (Déf. 24) des relations et des
+  étiquettes : module ~Expansion~, réutilisé par le grounding.
+- Exigences : une construction annotée dans l'EBNF demande son exigence,
+  signalée une fois, là où elle manque d'abord. ~imply~ demande
+  disjunctive-req (EBNF ; le texte de 4.2.1 dit negative-req, qui
+  l'implique). Un effet négatif ne demande rien (~<literal>~ n'est pas
+  annoté, et le listing 11 en a un sans exigence).
+- Ordre : noms et types d'abord ; les règles seulement s'il n'y a pas
+  d'erreur, pour éviter les cascades.
 
 Chaque erreur donne fichier, ligne, colonne et la règle du guide violée.
 

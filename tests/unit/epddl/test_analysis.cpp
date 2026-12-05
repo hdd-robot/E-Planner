@@ -43,7 +43,19 @@ TEST_CASE("the 100 IPC problems pass the analysis", "[epddl][analysis][ipc]") {
                 REQUIRE(loaded.specification.has_value());
                 AnalysisResult r = analyze(std::move(*loaded.specification));
                 INFO(messages(r.diagnostics));
-                CHECK(r.diagnostics.empty());
+                // Two instances give agent A two relations and agent B none
+                // (a typo): B's relation is then empty (guide 5.2), not S5.
+                const std::string name = problem.path().stem().string();
+                if (name == "sc-03-04" || name == "sc-04-05") {
+                    std::vector<std::string> found;
+                    for (const auto& d : r.diagnostics)
+                        found.push_back(d.code);
+                    CHECK(found == std::vector<std::string>{"analysis.duplicate-relation",
+                                                            "analysis.frame"});
+                    CHECK(r.diagnostics.back().message.find("'B'") != std::string::npos);
+                } else {
+                    CHECK(r.diagnostics.empty());
+                }
                 ++analysed;
             }
         }
@@ -75,8 +87,23 @@ std::vector<std::string> codes(const AnalysisResult& r) {
 
 using Codes = std::vector<std::string>;
 
-/// A problem with the given body, for domain d.
+/// Every requirement the tests of names and types need: they add up with
+/// those of the domain and library.
+const std::string kAllRequirements =
+    "(:requirements :del :agent-groups :facts :common-knowledge :knowing-whether "
+    ":list-comprehensions :events-conditions :lists) ";
+
+/// A problem with the given body, for domain d, with every requirement
+/// and, if the body has none, a one-world initial state.
 std::string problem(const std::string& body) {
+    const std::string init = body.find(":init") == std::string::npos
+                                 ? "(:init :worlds (w) :relations () :labels () :designated (w)) "
+                                 : "";
+    return "(define (problem p) (:domain d) " + kAllRequirements + init + body + ")";
+}
+
+/// A problem with exactly the given body.
+std::string bareProblem(const std::string& body) {
     return "(define (problem p) (:domain d) " + body + ")";
 }
 
@@ -229,14 +256,15 @@ TEST_CASE("errors in events, action types and actions", "[epddl][analysis][error
         return analyse(problem(kAgents + "(:objects o)"),
                        "(define (domain d) (:action-type-libraries l) (:predicates (p ?x)) "
                        "(:event e :parameters (?x) :precondition (p ?x) :effects (not (p ?x))) "
-                       "(:event nil) " + action + ")",
+                       "(:event nil) (:event t :parameters (?x) :precondition (p ?x)) " + action + ")",
                        lib);
     };
     const std::string good = "(:action a :parameters (?i - agent ?x) "
                              ":action-type (private (e ?x) (nil)) "
                              ":observability-conditions (:and (?i Fully) (default Oblivious)))";
     REQUIRE(withAction(good).diagnostics.empty());
-    REQUIRE(withAction("(:action a :parameters (?x) :action-type (basic (e ?x)))").diagnostics.empty());
+    // basic wants an event without effects (:trivial-postconditions).
+    REQUIRE(withAction("(:action a :parameters (?x) :action-type (basic (t ?x)))").diagnostics.empty());
     REQUIRE(codes(withAction(good + good)) == Codes{"analysis.action-redeclared"});
     REQUIRE(codes(withAction("(:action a :parameters (?x) :action-type (public (e ?x)))")) ==
             Codes{"analysis.unknown-action-type"});
@@ -287,7 +315,24 @@ TEST_CASE("the epistemic blocks world of the guide passes the analysis", "[epddl
     using namespace eplanner::test::guide;
     // Listing 5 is an excerpt (no objects, facts of another example): only
     // listing 4 is a whole problem.
-    for (const char* problemText : {kEbw1}) {
+    // The listings forget requirements: listing 12 uses /= without
+    // :equality, and the goal of listing 4 needs :modal-goals and
+    // :common-knowledge (which gives :group-modalities, for All).
+    const std::string missing = ":equality :modal-goals :common-knowledge";
+    {
+        LoadResult loaded = loadSources(
+            {{"p.epddl", kEbw1}, {"d.epddl", kEbwDomain}, {"l.epddl", kMyLibrary}});
+        AnalysisResult r = analyze(std::move(*loaded.specification));
+        std::string found;
+        for (const auto& d : r.diagnostics) {
+            const std::size_t at = d.message.find("requires ") + 9;
+            found += d.message.substr(at, d.message.find(' ', at) - at) + " ";
+        }
+        CHECK(found == ":equality :modal-goals :common-knowledge :group-modalities ");
+    }
+    std::string ebw1 = kEbw1;
+    ebw1.replace(ebw1.find(":agent-groups)"), 14, ":agent-groups " + missing + ")");
+    for (const std::string& problemText : {ebw1}) {
         LoadResult loaded = loadSources(
             {{"p.epddl", problemText}, {"d.epddl", kEbwDomain}, {"l.epddl", kMyLibrary}});
         INFO(messages(loaded.diagnostics));
@@ -304,4 +349,197 @@ TEST_CASE("the epistemic blocks world of the guide passes the analysis", "[epddl
         REQUIRE(r.analysis->actionType(s.actionTypes[s.action("peek")->actionType]).name.text ==
                 "semi-private-sensing");
     }
+}
+
+// -- Rules of the guide (Rules.cpp) ---------------------------------------------
+
+namespace {
+
+const std::string kS5Init =
+    "(:init :worlds (w) :relations (A (w w) B (w w)) :labels (w (p)) :designated (w)) ";
+
+/// A task with exactly the given requirements (declared in the problem),
+/// domain items and problem items; a two-world S5 initial state is added if
+/// the problem has none.
+AnalysisResult rules(const std::string& requirements, const std::string& domainBody,
+                     const std::string& problemBody, const std::string& library = "") {
+    const std::string req = requirements.empty() ? "" : "(:requirements " + requirements + ") ";
+    const std::string init = problemBody.find(":init") == std::string::npos ? kS5Init : "";
+    return analyse(bareProblem(req + "(:agents A B) (:objects o1 o2) " + init + problemBody),
+                   domain("(:predicates (p) (q ?x) (:fact f ?x)) " + domainBody), library);
+}
+
+/// The requirements reported missing, in order.
+std::vector<std::string> missing(const AnalysisResult& r) {
+    std::vector<std::string> out;
+    for (const auto& d : r.diagnostics) {
+        if (d.code != "analysis.missing-requirement")
+            continue;
+        const std::size_t at = d.message.find("requires ") + 9;
+        out.push_back(d.message.substr(at, d.message.find(' ', at) - at));
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("each construct needs its requirement (guide 4.6)", "[epddl][analysis][rules]") {
+    const std::string facts = ":facts ";
+    const auto goal = [&](const std::string& req, const std::string& g) {
+        return rules(facts + req, "", "(:goal " + g + ")");
+    };
+    REQUIRE(goal("", "(and (p) (true))").diagnostics.empty());
+    REQUIRE(missing(goal("", "(not (p))")) == Codes{":negative-goals"});
+    REQUIRE(goal(":negative-goals", "(not (p))").diagnostics.empty());
+    // Implied requirements (lattice): negation gives disjunction.
+    REQUIRE(goal(":negative-goals", "(or (p) (q o1))").diagnostics.empty());
+    REQUIRE(missing(goal("", "(or (p) (imply (p) (p)))")) == Codes{":disjunctive-goals"});
+    REQUIRE(missing(goal("", "(forall (?x) (q ?x))")) == Codes{":universal-goals"});
+    REQUIRE(missing(goal("", "(exists (?x) (q ?x))")) == Codes{":existential-goals"});
+    REQUIRE(missing(goal(":modal-goals", "(= o1 o2)")) == Codes{":equality"});
+    REQUIRE(missing(goal("", "([A] (p))")) == Codes{":modal-goals"});
+    REQUIRE(missing(goal(":modal-goals", "([Kw. A] (p))")) == Codes{":knowing-whether"});
+    REQUIRE(missing(goal(":modal-goals", "([C. All] (p))")) ==
+            Codes{":common-knowledge", ":group-modalities"});
+    REQUIRE(missing(goal(":modal-goals :group-modalities", "([(:and (A) (B))] (p))")).empty());
+    REQUIRE(missing(goal(":modal-goals", "([(A B)] (p))")) == Codes{":group-modalities"});
+    // The context decides: a negation in a precondition.
+    REQUIRE(missing(rules(facts, "(:event e :precondition (not (p))) (:action a :parameters () "
+                                 ":action-type (basic (e)))",
+                          "")) == Codes{":negative-preconditions"});
+    // A list formula.
+    REQUIRE(missing(rules(facts + ":equality :lists", "", "(:goal (forall (?x | (/= ?x o1)) (q ?x)))")) ==
+            Codes{":universal-goals", ":list-comprehensions"});
+    REQUIRE(missing(rules(facts + ":universal-goals :list-comprehensions", "",
+                          "(:goal (forall (?x | (not (f ?x))) (q ?x)))")) ==
+            Codes{":negative-list-formulas"});
+    // Each missing requirement is reported once.
+    REQUIRE(missing(goal("", "(and (not (p)) (not (q o1)))")) == Codes{":negative-goals"});
+}
+
+TEST_CASE("requirements of declarations", "[epddl][analysis][rules]") {
+    REQUIRE(missing(rules("", "(:types t)", "")) == Codes{":typing", ":facts"});
+    REQUIRE(missing(rules(":facts", "(:predicates (r ?x - (either object agent)))", "")) ==
+            Codes{":typing"});
+    REQUIRE(missing(rules(":facts", "(:event e :effects (p))", "")) == Codes{":ontic-actions"});
+    REQUIRE(missing(rules(":facts :ontic-actions", "(:event e :effects (when (p) (q o1)))", "")) ==
+            Codes{":conditional-effects"});
+    REQUIRE(missing(rules(":facts", "(:event e :effects ())", "")).empty());
+    REQUIRE(missing(rules(":facts", "", "(:agent-groups (G (A)))")) == Codes{":agent-groups"});
+    REQUIRE(missing(rules(":facts", "", "(:init :worlds (w) :relations (A (w w) B (w w)) "
+                                       ":labels () :designated (w w))")) ==
+            Codes{":multi-pointed-models"});
+    REQUIRE(missing(rules("", "", "(:facts-init (f o1))")) == Codes{":facts"});
+    REQUIRE(missing(rules(":facts", "(:action a :parameters () :action-type (basic (e)) "
+                                    ":observability-conditions (default Fully)) (:event e)",
+                          "")) == Codes{":partial-observability"});
+}
+
+TEST_CASE("list formulas, static common knowledge and facts", "[epddl][analysis][rules]") {
+    const std::string req = ":facts :lists :list-comprehensions :universal-goals :modal-goals ";
+    REQUIRE(codes(rules(req, "", "(:goal (forall (?x | (q ?x)) (q ?x)))")) ==
+            Codes{"analysis.list-formula-fact"});
+    REQUIRE(codes(rules(req, "", "(:goal (forall (?x | ([A] (f ?x))) (q ?x)))")) ==
+            Codes{"analysis.list-formula-modal"});
+    REQUIRE(rules(req, "", "(:goal (forall (?x | (f ?x)) (q ?x)))").diagnostics.empty());
+    // C. with :static-common-knowledge alone: facts only.
+    REQUIRE(rules(req + ":static-common-knowledge", "", "(:goal ([C. All] (f o1)))").diagnostics.empty());
+    REQUIRE(codes(rules(req + ":static-common-knowledge", "", "(:goal ([C. All] (p)))")) ==
+            Codes{"analysis.static-common-knowledge"});
+    REQUIRE(rules(req + ":common-knowledge", "", "(:goal ([C. All] (p)))").diagnostics.empty());
+    // Facts.
+    REQUIRE(codes(rules(":facts :ontic-actions", "(:event e :effects (not (f o1)))", "")) ==
+            Codes{"analysis.fact-effect"});
+    REQUIRE(codes(rules(":facts", "", "(:facts-init (q o1))")) == Codes{"analysis.facts-init"});
+    REQUIRE(codes(rules(":facts", "", "(:facts-init (f o1)) (:facts-init (f o2))")) ==
+            Codes{"analysis.facts-init-count"});
+    const std::string init = "(:init :worlds (w) :relations (A (w w) B (w w)) :labels (w (f o1)) "
+                             ":designated (w)) ";
+    REQUIRE(rules(":facts", "", init + "(:facts-init (f o1))").diagnostics.empty());
+    REQUIRE(codes(rules(":facts", "", init)) == Codes{"analysis.label-fact"});
+    REQUIRE(codes(rules(":facts", "", kS5Init + kS5Init)) == Codes{"analysis.init-count"});
+    REQUIRE(codes(analyse(bareProblem("(:agents A)"), domain(""))) == Codes{"analysis.init-count"});
+}
+
+TEST_CASE("event conditions and observability conditions", "[epddl][analysis][rules]") {
+    const std::string lib = R"((define (action-type-library l)
+        (:action-type private
+          :events (?e ?nil) :observability-types (Fully Oblivious)
+          :relations (Fully (:and (?e ?e) (?nil ?nil)) Oblivious (:and (?e ?nil) (?nil ?nil)))
+          :designated (?e)
+          :conditions (?e :non-trivial-postconditions :propositional-precondition
+                       ?nil :trivial-event))))";
+    const std::string req = ":facts :partial-observability :events-conditions :ontic-actions "
+                            ":modal-preconditions :lists ";
+    const std::string events = "(:event move :effects (p)) (:event nil) (:event look :precondition ([A] (p))) ";
+    const auto action = [&](const std::string& binding, const std::string& obs) {
+        return rules(req, "(:action-type-libraries l) " + events +
+                              "(:action a :parameters (?i - agent) :action-type (private " +
+                              binding + ") " + obs + ")",
+                     "", lib);
+    };
+    const std::string obs = ":observability-conditions (:and (?i Fully) (default Oblivious))";
+    REQUIRE(action("(move) (nil)", obs).diagnostics.empty());
+    // ?nil must be trivial, ?e must have effects and a propositional precondition.
+    REQUIRE(codes(action("(move) (move)", obs)) == Codes{"analysis.event-condition"});
+    REQUIRE(codes(action("(nil) (nil)", obs)) == Codes{"analysis.event-condition"});
+    REQUIRE(codes(action("(look) (nil)", obs)) ==
+            Codes{"analysis.event-condition", "analysis.event-condition"});
+    // Rule 3: an else unless there is a default.
+    REQUIRE(codes(action("(move) (nil)", ":observability-conditions (?i (if (p) Fully))")) ==
+            Codes{"analysis.obs-else"});
+    REQUIRE(action("(move) (nil)", ":observability-conditions (?i (if (p) Fully else Oblivious))")
+                .diagnostics.empty());
+    REQUIRE(action("(move) (nil)",
+                   ":observability-conditions (:and (?i (if (p) Fully)) (default Oblivious))")
+                .diagnostics.empty());
+    // Rule 4: one default at most, and not under :forall.
+    REQUIRE(codes(action("(move) (nil)",
+                         ":observability-conditions (:and (default Fully) (default Oblivious))")) ==
+            Codes{"analysis.obs-defaults"});
+    REQUIRE(codes(action("(move) (nil)", ":observability-conditions (:forall (?j - agent) "
+                                         "(default Oblivious))")) ==
+            Codes{"analysis.obs-defaults"});
+    // basic is purely epistemic: ?e has :trivial-postconditions.
+    REQUIRE(codes(rules(req, events + "(:action b :parameters () :action-type (basic (move)))", "")) ==
+            Codes{"analysis.event-condition"});
+    // Several observability types and no condition.
+    REQUIRE(codes(action("(move) (nil)", "")) == Codes{"analysis.obs-missing"});
+}
+
+TEST_CASE("frames of an explicit initial state (guide 4.1, 4.6)", "[epddl][analysis][rules]") {
+    const auto state = [&](const std::string& req, const std::string& relations) {
+        return rules(":facts :lists " + req, "",
+                     "(:init :worlds (w v) :relations (" + relations +
+                         ") :labels (w (p)) :designated (w))");
+    };
+    const std::string s5 = "A (:forall (?x ?y - world) (?x ?y)) B (:and (w w) (v v))";
+    REQUIRE(state("", s5).diagnostics.empty());
+    REQUIRE(codes(state("", "A (w w) B (:and (w w) (v v))")) == Codes{"analysis.frame"});
+    REQUIRE(codes(state("", "A (:and (w w) (v v) (w v)) B (:and (w w) (v v))")) ==
+            Codes{"analysis.frame"});
+    // An agent without relation has the empty relation (guide 5.2).
+    REQUIRE(codes(state("", "A (:and (w w) (v v))")) == Codes{"analysis.frame"});
+    REQUIRE(codes(state("", s5 + " A (w w)")) ==
+            Codes{"analysis.duplicate-relation"});
+    // KD45: serial, transitive, euclidean; not reflexive.
+    const std::string kd45 = "A (:and (w v) (v v)) B (:and (w w) (v v))";
+    REQUIRE(codes(state("", kd45)) == Codes{"analysis.frame"});
+    REQUIRE(state(":KD45-frames", kd45).diagnostics.empty());
+    REQUIRE(codes(state(":KD45-frames", "A (v v) B (:and (w w) (v v))")) == Codes{"analysis.frame"});
+    REQUIRE(state(":general-frames", "A (v v)").diagnostics.empty());
+}
+
+TEST_CASE("finitary S5-theories (guide 4.3.2)", "[epddl][analysis][rules]") {
+    const auto theory = [&](const std::string& req, const std::string& formulas) {
+        return rules(":facts :lists " + req, "", "(:init (:and " + formulas + "))");
+    };
+    const std::string fs5 = ":finitary-S5-theories";
+    REQUIRE(theory(fs5, "(p) (or (p) (not (q o1))) ([C. All] (p)) ([C. All] ([A] (p))) "
+                        "([C. All] ([Kw. B] (q o1))) ([C. All] (<Kw. A> (p)))")
+                .diagnostics.empty());
+    REQUIRE(missing(theory("", "(p)")) == Codes{":finitary-S5-theories"});
+    for (const char* bad : {"([A] (p))", "([C. All] (<A> (p)))", "([C. A] (p))", "(true)",
+                            "([C. All] (= o1 o2))", "([C. All] ([A] ([B] (p))))"})
+        REQUIRE(codes(theory(fs5 + " :equality", bad)) == Codes{"analysis.finitary-s5-formula"});
 }

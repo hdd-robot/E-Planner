@@ -89,9 +89,11 @@ add_library(eplanner_internal OBJECT
     src/del/State.cpp
     src/del/Update.cpp
     src/epddl/Analysis.cpp
+    src/epddl/Expansion.cpp
     src/epddl/Loader.cpp
     src/epddl/Parser.cpp
     src/epddl/Requirements.cpp
+    src/epddl/Rules.cpp
     src/epddl/Types.cpp
     ${BISON_EpddlParser_OUTPUTS}
     ${FLEX_EpddlLexer_OUTPUTS}
