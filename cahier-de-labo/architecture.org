@@ -17,14 +17,15 @@ Language: Official Guideline. arXiv:2601.20969, 2026.
 #+end_quote
 
 Ce guide est la spécification de référence d'E-Planner : syntaxe (section 4
-du guide), sémantique (section 5), actions épistémiques abstraites
-(section 3) et format JSON des tâches groundées (section 6). Partout où ce
-document renvoie à une définition, il s'agit de la numérotation du guide
-(par exemple "Déf. 18" pour la mise à jour par produit abstraite).
+du guide), sémantique (section 5) et actions épistémiques abstraites
+(section 3). Le format JSON des tâches groundées (section 6) n'est pas
+utilisé (décision 13.9). Partout où ce document renvoie à une définition, il
+s'agit de la numérotation du guide (par exemple "Déf. 18" pour la mise à
+jour par produit abstraite).
 
-E-Planner lit une tâche EPDDL (problème, domaine, bibliothèques de types
-d'action) ou une tâche groundée au format JSON du guide, cherche un plan,
-le valide et l'explique. Il s'utilise en ligne de commande et comme
+E-Planner lit directement les fichiers EPDDL (problème, domaine,
+bibliothèques de types d'action) avec son propre parseur Flex et Bison,
+cherche un plan, le valide et l'explique. Il s'utilise en ligne de commande et comme
 bibliothèque C++.
 
 Il reprend l'architecture de S-Planner (couches, façade immuable, budgets,
@@ -71,7 +72,7 @@ comme gAgent les utilise (section 8.2).
 - *Déterminisme.* Mêmes entrées, même plan, même nombre de noeuds, quelle
   que soit la plateforme. L'ordre des actions groundées est fixé et
   documenté (ordre de déclaration des actions, puis ordre lexicographique
-  des paramètres ; ordre du fichier pour une tâche JSON) : c'est lui qui
+  des paramètres) : c'est lui qui
   départage les ex aequo de la recherche.
 - *Exactitude avant vitesse.* Une optimisation qui peut fusionner deux
   états non bisimilaires est interdite.
@@ -82,35 +83,35 @@ comme gAgent les utilise (section 8.2).
 * 3. Vue d'ensemble
 
 #+begin_example
- probleme.epddl  domaine.epddl  bibliotheques.epddl       tache.json (guide, section 6)
-        |              |               |                        |
-        +--------------+---------------+                        |
-                       |                                        |
-              [epddl] lexer Flex, parseur Bison (guide 4)       |
-                       |  AST avec positions                    |
-              [epddl] analyse : exigences, noms, types,         |
-                       |  bibliothèques, règles de bonne forme  |
-                       |  spécification typée non groundée      |
-              [ground] sémantique du guide 5 :                  |
-                       |  listes, traduction tau, état initial, |
-                       |  actions abstraites                    |
-                       |                                        |
-                       +---------------> Task <----------- [task] lecteur JSON
-                                          |                 (et écrivain JSON)
+ probleme.epddl  domaine.epddl  bibliotheques.epddl
+        |              |               |
+        +--------------+---------------+
+                       |
+              [epddl] lexer Flex, parseur Bison (guide 4)
+                       |  AST avec positions
+              [epddl] analyse : exigences, noms, types,
+                       |  bibliothèques, règles de bonne forme
+                       |  spécification typée non groundée
+              [ground] sémantique du guide 5 :
+                       |  listes, traduction tau, état initial,
+                       |  actions abstraites
+                       v
+                     [task] Task
+                       |
                      [del] Formula, Label, State, AbstractAction,
                            ProductUpdate, ModelChecker, Canonicalizer
                                           |
                      [search] StateStore, GBFS, BFS, GoalCount
                                           |
                      [api] EpistemicTask, SearchOptions, SearchResult,
-                           validation, explication, JSON
+                           validation, explication, JSON des résultats
                                           |
                      [cli] commande e-planner
 #+end_example
 
 ~Task~ est le contrat unique entre l'entrée et le moteur : c'est la tâche
-de planification abstraite (s0, Act, phi_g) de la Déf. 19. Quelle que soit
-sa source (EPDDL ou JSON), le moteur reçoit la même structure.
+de planification abstraite (s0, Act, phi_g) de la Déf. 19. Le moteur ne
+connaît qu'elle ; il ignore tout d'EPDDL.
 
 * 4. Modules
 
@@ -118,7 +119,7 @@ sa source (EPDDL ou JSON), le moteur reçoit la même structure.
 |---+---+---|
 | ~core~ | identifiants typés, tables de symboles, bitsets, erreurs, arène | rien |
 | ~del~ | formules, étiquettes, états, actions abstraites, mise à jour, vérification de modèle, canonicalisation | ~core~ |
-| ~task~ | tâche groundée (Déf. 19), lecture et écriture du JSON du guide | ~core~, ~del~ |
+| ~task~ | tâche groundée (Déf. 19) | ~core~, ~del~ |
 | ~epddl~ | lexer, parseur, AST, analyse sémantique, diagnostics | ~core~ |
 | ~ground~ | sémantique du guide (section 5) : du modèle typé EPDDL vers ~Task~ | ~core~, ~del~, ~task~, ~epddl~ |
 | ~search~ | stockage des états, algorithmes, heuristique, contrôle | ~core~, ~del~, ~task~ |
@@ -133,7 +134,7 @@ peut tout refaire derrière la façade sans casser les utilisateurs.
 ** 5.1 Identifiants
 
 ~AtomId~, ~AgentId~, ~WorldId~, ~EventId~, ~ObsTypeId~, ~ActionId~,
-~FormulaId~, ~LabelId~, ~StateId~ : des entiers 32 bits, chacun dans son
+~FormulaId~, ~GroupId~ (groupe d'agents), ~LabelId~, ~StateId~ : des entiers 32 bits, chacun dans son
 propre type (pas de conversion implicite de l'un à l'autre).
 
 ** 5.2 Formules
@@ -176,8 +177,9 @@ numérotés dans l'ordre canonique.* Deux états sont égaux si et seulement si
 ils sont bisimilaires ; l'égalité est une comparaison de mots mémoire et le
 hachage est calculé une fois.
 
-Un état est un bloc contigu immuable : nombre de mondes, mondes désignés,
-~LabelId~ de chaque monde, relation de chaque agent. Il n'y a qu'un moyen
+Un état est immuable : nombre de mondes, mondes désignés, ~LabelId~ de
+chaque monde, relation de chaque agent. Au jalon 2 ce sont des vecteurs ;
+le passage à un bloc contigu se décidera au jalon 8, sur mesures. Il n'y a qu'un moyen
 d'en obtenir un : ~Canonicalizer~ à partir d'un ~KripkeBuilder~ (modèle
 mutable sans invariant, produit par la mise à jour ou par le grounding de
 l'état initial).
@@ -255,12 +257,26 @@ la contraction garderait de toute façon.
 
 ** 6.3 Canonicalisation
 
-Raffinement de couleurs, comme dans le papier ICAPS-27 : une passe sur les
-étiquettes donne la plus grande bisimulation, d'où la contraction
-(suppression des mondes inaccessibles, quotient) ; une seconde passe, avec
-la désignation dans les couleurs initiales, donne à chaque monde une couleur
-distincte et donc un ordre canonique. Pas de retour arrière : la
-proposition du papier garantit l'exactitude sur un état contracté.
+Raffinement de couleurs, comme dans le papier ICAPS-27, en une seule passe :
+
+1. ne garder que les mondes accessibles depuis les mondes désignés ;
+2. couleur initiale d'un monde : rang de sa valuation parmi les valuations
+   distinctes, triées par contenu ;
+3. à chaque tour, la signature d'un monde est sa couleur suivie, pour
+   chaque agent, de l'ensemble trié des couleurs de ses successeurs ; les
+   nouvelles couleurs sont les rangs des signatures distinctes triées. On
+   s'arrête quand le nombre de couleurs ne change plus : la partition
+   obtenue est la plus grande bisimulation ;
+4. quotient : un monde par couleur, numéroté par sa couleur ; un monde est
+   désigné si sa classe contient un monde désigné.
+
+Une seconde passe, avec la désignation dans les couleurs initiales, n'est
+pas nécessaire : après contraction, deux mondes distincts ne sont pas
+bisimilaires, donc leurs couleurs diffèrent déjà. Et comme les couleurs ne
+dépendent que des valuations et de la structure, deux modèles bisimilaires
+obtiennent les mêmes couleurs : la numérotation par couleur est l'ordre
+canonique. Les tests le vérifient sur des modèles aléatoires, contre une
+bisimulation naïve.
 
 Exactitude : à chaque tour, les couleurs sont des *rangs obtenus en triant
 les signatures* (couleur, étiquette, ensembles de couleurs des successeurs
@@ -302,6 +318,42 @@ de la plateforme (déterminisme).
   de départ (s0 par défaut) et menant à un état qui satisfait le but
   (phi_g par défaut).
 
+** 7.1 Algorithmes et heuristiques interchangeables
+
+Un outil de recherche sert à comparer des algorithmes : en ajouter un doit
+être simple, et la comparaison doit être juste.
+
+- *Un sous-dossier par algorithme* : ~src/search/algorithms/<nom>/~ (par
+  exemple ~gbfs/~, ~bfs/~). Chaque algorithme implémente une interface
+  commune, ~SearchAlgorithm~ : il reçoit l'espace de recherche (actions
+  applicables, mise à jour, test du but, ~StateStore~), le contrôle
+  (budgets, annulation), l'heuristique choisie et le compteur de mesures,
+  et rend un ~SearchResult~. Il ne touche à rien d'autre.
+- *Même principe pour les heuristiques* : ~src/search/heuristics/<nom>/~,
+  interface ~Heuristic~.
+- *Une table constante* nomme les algorithmes et les heuristiques
+  disponibles, avec une description d'une ligne et une fonction de
+  fabrication. Elle est écrite dans le code (pas de registre global
+  modifiable, pas de détection automatique de dossiers) : ajouter un
+  algorithme, c'est un sous-dossier, une ligne dans ~CMakeLists.txt~ et une
+  ligne dans la table.
+- *Choix à l'exécution* : ~e-planner solve ... --search NOM --heuristic NOM~,
+  ~SearchOptions::search~ et ~SearchOptions::heuristic~ dans l'API ;
+  ~e-planner --list-search~ affiche la table. Un nom inconnu est une erreur
+  d'entrée qui liste les noms valides.
+- *Défaut* : ~gbfs~ avec ~goal-count~, la combinaison qui résout le plus
+  d'instances dans le papier ICAPS-27.
+- *Comparaison juste* : tous les algorithmes partagent la même mise à jour
+  par produit, la même canonicalisation, les mêmes budgets et les mêmes
+  compteurs (8.5) ; seule la stratégie de recherche change. Le banc
+  d'essai lance une campagne comparative par
+  ~e-planner-bench --search gbfs,bfs,NOM~.
+- *Jamais de chargement dynamique* d'algorithmes ou d'heuristiques (pas de
+  plugins ~.so~ ouverts par ~dlopen~, décision 13.8) : tout algorithme est
+  compilé avec E-Planner. Un chercheur qui ne veut pas modifier le dépôt
+  passe par l'API (heuristique fournie, ou recherche écrite avec ~apply~ et
+  ~holds~, section 8.5).
+
 * 8. API publique (esquisse)
 
 #+begin_src cpp
@@ -315,10 +367,6 @@ public:
                                    const LoadOptions& options = {});
     static EpistemicTask fromSources(const std::vector<Source>& sources,
                                      const LoadOptions& options = {});
-    static EpistemicTask fromJson(const std::string& path,
-                                  const LoadOptions& options = {});
-    static EpistemicTask fromJsonSource(const Source& json,
-                                        const LoadOptions& options = {});
 
     // Avertissements du chargement (section 8.3).
     const Diagnostics& diagnostics() const;
@@ -354,8 +402,6 @@ public:
     std::vector<EventId>       events(ActionId action) const;
     AgentId                    agentId(const std::string& name) const;
 
-    std::string toJson() const;  // tâche groundée, format du guide (section 6)
-
     std::size_t numActions() const;
     std::size_t numAtoms() const;
     std::size_t numAgents() const;
@@ -375,8 +421,9 @@ private:
   la commande, section 9.1), budgets de temps et de mémoire et annulation
   pour le chargement : le grounding et l'énumération d'une théorie S5
   peuvent eux aussi exploser ; puits de traces (8.3).
-- ~SearchOptions~ : algorithme, politiques (section 7), heuristique
-  (~GoalCount~ ou fournie par l'appelant, 8.5), budgets de temps, de noeuds
+- ~SearchOptions~ : algorithme et heuristique par leur nom (7.1, défaut
+  ~gbfs~ et ~goal-count~) ou heuristique fournie par l'appelant (8.5),
+  politiques (section 7), budgets de temps, de noeuds
   et de mémoire, jeton d'annulation, puits de traces (8.3), niveau de
   statistiques ~None~, ~Basic~ ou ~Detailed~ (8.5).
 - ~SearchResult~ : statut, limite atteinte, plan (~std::vector<ActionId>~ ;
@@ -588,11 +635,13 @@ section 8.4) ; gAgent branche le sien sur son journal JSON Lines dans
 #+begin_example
 e-planner solve    FICHIERS... [-L DIR] [options]   chercher un plan
 e-planner validate FICHIERS... --plan PLAN          vérifier et expliquer
-e-planner ground   FICHIERS... [-o tache.json]      tâche groundée (guide 6)
+e-planner ground   FICHIERS...                      afficher la tâche groundée
 e-planner check    FICHIERS...                      analyser sans grounder
 #+end_example
 
-FICHIERS est soit des sources EPDDL (section 9.1), soit un JSON du guide.
+FICHIERS sont les sources EPDDL (section 9.1). ~ground~ affiche la tâche
+groundée sous une forme lisible (actions, événements, état initial), pour
+la mise au point des domaines.
 
 - Codes de sortie distincts et documentés : plan trouvé, insoluble prouvé,
   limite atteinte, erreur dans l'entrée, erreur interne.
@@ -717,7 +766,20 @@ ICAPS-27, est la première faite avec cet outil.
 * 9. EPDDL : syntaxe (guide, section 4)
 
 Parseur Flex et Bison, sur le modèle de S-Planner, qui suit l'EBNF du
-guide. Points qui demandent de l'attention :
+guide ; jamais de parseur écrit à la main. Raison : EPDDL va évoluer (le
+guide est récent, de nouvelles exigences et constructions viendront). Avec
+Bison, une nouvelle construction est une règle de plus, proche de l'EBNF du
+guide, et Bison signale lui-même les conflits et ambiguïtés de la grammaire.
+Points qui demandent de l'attention :
+
+- *plank sert de référence de lecture.* Son lexer et son parseur sont
+  écrits à la main (pas de Bison), mais leur découpage suit l'EBNF du guide
+  fichier par fichier (formules, paramètres, exigences, types, actions,
+  événements, état initial, types d'action) et leurs tables de mots-clés et
+  d'exigences sont complètes. On les lit à côté du guide en écrivant la
+  grammaire Bison, pour ne rien oublier ; les cas où plank s'écarte du guide
+  sont notés dans ~docs/source/conformite.rst~ (le guide fait foi). Tout
+  fragment de plank repris tel quel garde sa notice MIT.
 
 - *Les noms sont sensibles à la casse* (guide 4.2.1), contrairement à
   PDDL : le lexer ne convertit rien en minuscules.
@@ -828,8 +890,7 @@ définition :
   Cond_p (littéral, ~when~, ~iff~), conditions d'observabilité obs_i(t)
   issues des déclarations statiques, si-sinon et défaut.
 
-Le résultat est une ~Task~ (Déf. 19), identique à celle qu'on lirait du
-JSON de la même tâche.
+Le résultat est une ~Task~ (Déf. 19).
 
 Le grounding respecte les budgets et l'annulation de ~LoadOptions~ : le
 nombre d'instances d'actions et de mondes d'une théorie S5 peut être
@@ -853,11 +914,14 @@ contiendra) ; une action qui n'a plus d'événement désigné est écartée.
   deux modèles non bisimilaires ont des formes différentes. Propositions 1
   et 2 du guide : la mise à jour abstraite égale la mise à jour standard de
   l'action induite.
-- Différentiels contre plank : pour chaque instance de l'IPC, la tâche
-  groundée par E-Planner et l'export JSON de plank sont comparés (états
-  initiaux par forme canonique, actions et formules après normalisation).
-- Bout en bout sur les 100 instances, chaque plan validé par
-  ~plank validate~ et par la validation d'E-Planner.
+- plank n'est *jamais* une bibliothèque d'E-Planner ni une étape de son
+  chargement. C'est seulement un programme externe et facultatif, utilisé
+  par les tests comme second avis : ses chiffres de grounding (nombre
+  d'actions, de mondes initiaux, d'atomes) sont comparés aux nôtres, et
+  ses ~plank validate~ revalident nos plans. Sans plank, ces tests sont
+  sautés, les autres passent.
+- Bout en bout sur les 100 instances, chaque plan validé par la validation
+  d'E-Planner et, si plank est installé, par ~plank validate~.
 - Reproduction du papier ICAPS-27 : GBFS avec les politiques de DEPTH-fix
   doit résoudre les mêmes 66 instances.
 - ~progress~ : tests à part, puisque c'est une extension (section 8.1) ;
@@ -895,7 +959,7 @@ l'inverse le ferait.
 4. *Noms des actions groundées.* Le guide ne fixe pas leur forme ; on
    garde celle de plank (~tell_C_B~) pour rester compatible avec l'IPC.
 5. *Licence.* GPL-3, comme S-Planner ; plank, utilisé seulement comme
-   référence de test, est sous MIT.
+   référence de lecture et de test, est sous MIT.
 6. *Langues.* Code et commentaires en anglais, documentation en français.
 7. *Pas de bibliothèque de log.* Ni Boost.Log ni spdlog : leur état global
    contredit le principe "aucune variable globale modifiable", ils
@@ -903,14 +967,27 @@ l'inverse le ferait.
    ajouteraient une dépendance. A la place, un puits de traces fourni par
    l'appelant (section 8.3), comme le font SQLite ou libcurl. La STL n'offre
    rien d'équivalent (C++23 n'a que ~std::print~).
+8. *Pas de plugins.* Aucun algorithme ni heuristique n'est chargé à
+   l'exécution depuis un ~.so~ (~dlopen~) : compatibilité binaire fragile
+   entre versions, erreurs découvertes seulement à l'exécution, code
+   mesuré qui n'est pas forcément celui du dépôt. Tout se compile ensemble
+   (section 7.1).
+9. *EPDDL seulement en entrée.* E-Planner lit directement les fichiers
+   EPDDL avec son propre parseur Flex et Bison. Il ne lit pas le format JSON
+   des tâches groundées (guide, section 6) et ne dépend pas de plank, ni
+   comme bibliothèque ni comme programme de conversion ; plank sert de
+   référence de lecture pour écrire le parseur (section 9). Le seul JSON
+   d'E-Planner est celui de ses résultats (plan, statistiques).
 
 * 14. Questions ouvertes
 
 1. *Représentation des relations.* Une matrice de bits n x n par agent est
    simple mais coûte n au carré ; une partition (une classe par monde) suffit
    quand la relation est une équivalence, ce qui est fréquent en S5 mais pas
-   garanti après une action privée. A trancher au jalon 2 en mesurant le
-   nombre de mondes et la forme des relations sur les 100 instances.
+   garanti après une action privée. Le jalon 2 part de la matrice de bits,
+   derrière une interface interne ; on tranche au jalon 4, quand le parseur
+   et le grounding permettent de mesurer le nombre de mondes et la forme
+   des relations sur les 100 instances.
 2. *Décomposition du but.* Garder exactement celle de DEPTH pour la
    reproduction, puis l'étudier comme sujet de recherche.
 
@@ -919,13 +996,15 @@ l'inverse le ferait.
 1. Squelette : CMake, options (dont ~EPLANNER_STATS~ et ~EPLANNER_TRACE~),
    sanitizers, CI (x86-64 et ARM64, avec et sans instrumentation),
    conventions.
-2. Noyau DEL et lecteur JSON (guide, section 6), testés contre plank et sur
-   les exemples du guide.
-3. Recherche, statistiques et banc d'essai (section 8.5) ; reproduction
-   des 66 instances du papier, première campagne du cahier de labo.
-4. Parseur et analyse EPDDL (guide, section 4), sur les 100 instances et les
-   listings du guide.
-5. Grounding (guide, section 5), testé contre les exports de plank.
+2. Noyau DEL (formules, états, vérification de modèle, canonicalisation,
+   actions abstraites, mise à jour par produit), testé sur des modèles
+   construits dans les tests et sur les exemples du guide.
+3. Parseur Flex et Bison et analyse EPDDL (guide, section 4), sur les 100
+   instances et les listings du guide.
+4. Grounding (guide, section 5) : les 100 instances deviennent des ~Task~ ;
+   mesure des relations (question 14.1), première campagne du cahier.
+5. Recherche, statistiques, algorithmes interchangeables et banc d'essai
+   (sections 7.1 et 8.5) ; reproduction des 66 instances du papier.
 6. Façade, commande, validation expliquée, JSON des résultats, matrice de
    conformité, documentation.
 7. API en ligne et API des chercheurs (section 8.1) : ~State~, ~apply~,

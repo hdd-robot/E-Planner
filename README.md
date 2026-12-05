@@ -2,8 +2,8 @@
 
 Planificateur **épistémique** en C++17, fondé sur la logique épistémique
 dynamique (DEL). Il implémente le langage EPDDL tel que défini par son guide
-officiel (Burigana et Fabiano, arXiv:2601.20969) : il lit une tâche EPDDL ou
-une tâche groundée au format JSON du guide, cherche un plan, le valide et
+officiel (Burigana et Fabiano, arXiv:2601.20969) : il lit directement les
+fichiers EPDDL avec son propre parseur, cherche un plan, le valide et
 l'explique. Il s'utilise en ligne de commande (`e-planner`) et comme
 bibliothèque C++ (`find_package(E-Planner)`), hors ligne ou en ligne.
 

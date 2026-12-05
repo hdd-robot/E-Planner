@@ -6,6 +6,8 @@
 #ifndef EPLANNER_CORE_ID_HPP
 #define EPLANNER_CORE_ID_HPP
 
+#include "core/Hash.hpp"
+
 #include <cstdint>
 #include <limits>
 
@@ -41,14 +43,7 @@ private:
 /// differ between platforms: architecture, section 6.3).
 struct IdHash {
     template <class Tag>
-    constexpr std::uint64_t operator()(Id<Tag> id) const noexcept {
-        // SplitMix64 finaliser.
-        std::uint64_t x = id.value();
-        x += 0x9e3779b97f4a7c15ULL;
-        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;
-        return x ^ (x >> 31);
-    }
+    constexpr std::uint64_t operator()(Id<Tag> id) const noexcept { return mix64(id.value()); }
 };
 
 using AtomId = Id<struct AtomTag>;
@@ -58,6 +53,7 @@ using EventId = Id<struct EventTag>;
 using ObsTypeId = Id<struct ObsTypeTag>;
 using ActionId = Id<struct ActionTag>;
 using FormulaId = Id<struct FormulaTag>;
+using GroupId = Id<struct GroupTag>;
 using LabelId = Id<struct LabelTag>;
 using StateId = Id<struct StateTag>;
 

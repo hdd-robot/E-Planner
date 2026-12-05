@@ -109,3 +109,69 @@ commande en anglais, comme le code.
 
 Pas encore vu : la CI sur GitHub (dépôt non poussé), donc rien encore sur
 ARM64 ; =clang-format= absent de la machine.
+
+* 2026-12-05 -- Première CI sur GitHub
+Dépôt poussé (branche =main=, commit =6d974d8=). Premier passage de la CI
+GitHub Actions : 9 jobs sur 9 réussis (x86-64 instrumenté, sans
+instrumentation et partagé ; ARM64 instrumenté et sans instrumentation ;
+ASan+UBSan ; TSan ; documentation ; caractères). Compilateur de la CI : celui
+d'Ubuntu 24.04, plus récent que GCC 11 en local, sans nouvel avertissement.
+Seul avertissement de GitHub : =actions/checkout@v4= et
+=actions/setup-python@v5= tournent encore sur Node 20, déprécié ; passés en
+v7 localement, à pousser avec le prochain commit.
+
+* 2026-12-05 -- Algorithmes interchangeables
+Décidé : un sous-dossier par algorithme (et par heuristique) derrière une
+interface commune, une table constante de noms, le choix à l'exécution par
+=--search= et =--heuristic=, GBFS avec =goal-count= par défaut (architecture,
+section 7.1). Tous partagent le même moteur, pour que les comparaisons
+mesurent l'algorithme et rien d'autre. Pas de plugins chargés à l'exécution
+(décision 13.8 de l'architecture).
+
+* 2026-12-05 -- EPDDL seulement, pas de JSON en entrée
+Décidé : E-Planner lit directement les fichiers EPDDL avec son parseur Flex
+et Bison. Pas de lecture du JSON des tâches groundées (guide, section 6),
+pas de plank comme bibliothèque ni comme convertisseur (architecture,
+décision 13.9). plank reste un second avis facultatif dans certains tests.
+Conséquence sur l'ordre des jalons : noyau DEL (2), parseur (3), grounding
+(4), recherche (5). Le noyau se teste d'abord sur des modèles construits à
+la main et les exemples du guide ; la mesure des relations attend le
+grounding.
+
+* 2026-12-05 -- plank comme référence de lecture
+Constaté : plank n'a ni Flex ni Bison ; son lexer et son parseur sont écrits
+à la main (descente récursive, environ 2600 lignes). On n'en reprend donc pas
+de grammaire, mais on le lit à côté du guide en écrivant la nôtre : ses
+tables de mots-clés et d'exigences sont complètes, et son découpage suit
+l'EBNF du guide. Décidé : jamais de parseur écrit à la main, parce qu'EPDDL
+va évoluer et qu'avec Bison une nouvelle construction est une règle de plus,
+dont Bison vérifie lui-même les conflits (architecture, section 9).
+
+* 2026-12-05 -- Jalon 2 : noyau DEL
+Fait : arène de formules (partage des noeuds, normalisation), étiquettes
+internées, relations en matrice de bits, états canoniques, vérification de
+modèle ascendante, actions abstraites, mise à jour par produit abstraite.
+41 tests, tous verts en Debug, ASan+UBSan, TSan, sans instrumentation et en
+bibliothèque partagée ; la bibliothèque partagée n'exporte toujours que
+=version()= et =buildInfo()=.
+
+Canonicalisation : une seule passe de raffinement suffit (architecture,
+6.3). Vérifiée sur 3000 paires de modèles aléatoires : formes canoniques
+égales si et seulement si une bisimulation naïve dit les modèles
+bisimilaires ; et sur des modèles renumérotés ou dupliqués.
+
+Incohérences relevées dans le guide (arXiv:2601.20969v2) :
+1. Exemples 8 et 13 : la mise à jour est faite sur s'_r, dont v1 et v2 sont
+   désignés ; mais le seul événement désigné e exige [l] (on b2 b1), faux
+   dans v2. D'après la définition d'applicabilité qui précède la Déf. 12,
+   l'action n'est donc pas applicable. Les figures 6 et 10 correspondent à
+   la mise à jour depuis v1 seul ; nos tests partent de là, et vérifient
+   que depuis s'_r l'action est refusée.
+2. Exemple 10 : les préconditions contiennent heads et not heads, alors que
+   heads est un atome nouveau (donc faux dans w) et que le texte dit les
+   deux événements applicables dans w. Notre test retire la pièce, ce qui
+   donne le résultat décrit par le guide.
+3. Exemple 12 : la précondition de e s'écrit "not Distracted(i) not
+   psi_blocks and psi_obs" ; d'après le texte qui suit, il faut lire
+   "not Distracted(i) and psi_blocks and psi_obs".
+A signaler aux auteurs du guide.

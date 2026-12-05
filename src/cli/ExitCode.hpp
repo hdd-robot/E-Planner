@@ -9,7 +9,7 @@ enum class ExitCode : int {
     Success = 0,       ///< plan found (or command done)
     Unsolvable = 1,    ///< no plan exists: the whole reachable space was explored
     LimitReached = 2,  ///< a time, node or memory limit stopped the command
-    InputError = 3,    ///< invalid command line, file or EPDDL/JSON input
+    InputError = 3,    ///< invalid command line, file or EPDDL input
     InternalError = 4, ///< bug in E-Planner
 };
 

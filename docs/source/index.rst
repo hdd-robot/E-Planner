@@ -4,8 +4,8 @@ E-Planner
 **E-Planner** est un planificateur **épistémique** écrit en C++17, fondé sur la
 logique épistémique dynamique (DEL). Il implémente le langage **EPDDL** tel que
 défini par son guide officiel (Burigana et Fabiano, arXiv:2601.20969). Il lit
-une tâche EPDDL (problème, domaine, bibliothèques de types d'action) ou une
-tâche groundée au format JSON du guide, cherche un plan, le valide et
+directement les fichiers EPDDL (problème, domaine, bibliothèques de types
+d'action) avec son propre parseur, cherche un plan, le valide et
 l'explique. Il s'utilise de deux façons :
 
 - en **ligne de commande**, avec la commande ``e-planner`` ;
@@ -37,8 +37,8 @@ sous licence GPL-3.
       :link: utilisation
       :link-type: doc
 
-      Planifier à partir de fichiers EPDDL, valider un plan, produire la tâche
-      groundée en JSON.
+      Planifier à partir de fichiers EPDDL, valider un plan, afficher la
+      tâche groundée.
 
    .. grid-item-card:: Référence de l'API
       :link: api

@@ -20,45 +20,51 @@ Lecture complète de S-Planner, de DEPTH-fix, de plank et du guide EPDDL.
 Document d'architecture écrit, revu, puis validé ; décisions consignées dans
 sa section 13.
 
-* EN-COURS Jalon 1 -- Squelette
+* FAIT Jalon 1 -- Squelette                                       :2026-12-05:
 
 CMake, options, sanitizers, CI (x86-64 et ARM64), conventions.
 
-Fait le 2026-12-05 et vérifié en local (x86-64) : bibliothèque statique ou
-partagée qui n'exporte que l'API publique, commande =e-planner=,
-installation et =find_package(E-Planner)=, options =EPLANNER_STATS= et
-=EPLANNER_TRACE= (code non compilé si OFF), sanitizers, identifiants
-typés, tests Catch2, CI GitHub Actions, vérification des caractères,
-conventions (=CONTRIBUTING.md=).
+Bibliothèque statique ou partagée qui n'exporte que l'API publique, commande
+=e-planner=, installation et =find_package(E-Planner)=, options
+=EPLANNER_STATS= et =EPLANNER_TRACE= (code non compilé si OFF), sanitizers,
+identifiants typés, tests Catch2, CI GitHub Actions, vérification des
+caractères, conventions (=CONTRIBUTING.md=). Première exécution de la CI :
+9 jobs sur 9 réussis, dont ARM64.
 
-Reste : voir la CI passer sur GitHub, en particulier sur ARM64 (le dépôt
-n'est pas encore poussé) ; installer =clang-format= et vérifier la mise en
-forme.
+Reste : installer =clang-format= et vérifier la mise en forme.
 
-* TODO Jalon 2 -- Noyau DEL et lecteur JSON
+* FAIT Jalon 2 -- Noyau DEL                                       :2026-12-05:
 
-Formules, états, actions abstraites, mise à jour, vérification de modèle,
-canonicalisation ; lecteur du JSON du guide (section 6). Testés contre plank
-et sur les exemples du guide.
+Formules (arène avec partage et normalisation), étiquettes, relations en
+matrice de bits, états canoniques, vérification de modèle ascendante avec
+les six modalités de groupe, actions abstraites, mise à jour par produit
+abstraite. Testés sur les exemples 2 à 4, 6 à 10, 13 et 14 du guide, sur la
+décision 13.2, et sur des modèles aléatoires contre une bisimulation naïve.
+41 tests, en Debug, ASan+UBSan, TSan, sans instrumentation et en partagé.
+
+Trois incohérences relevées dans le guide (journal, 2026-12-05), à signaler
+à ses auteurs.
+
+* TODO Jalon 3 -- Parseur et analyse EPDDL
+
+Flex et Bison, guide section 4 ; sur les 100 instances et les listings du
+guide. Pas de JSON en entrée, pas de plank (architecture, décision 13.9).
+
+* TODO Jalon 4 -- Grounding
+
+Guide, section 5 : les 100 instances deviennent des tâches.
 
 Mesure à faire : nombre de mondes et forme des relations sur les 100
 instances, pour trancher leur représentation (architecture, question 14.1).
+Première campagne du cahier.
 
 Vérification à faire : le cas du type d'observabilité ambigu (décision 13.2)
 se présente-t-il dans les 100 instances ?
 
-* TODO Jalon 3 -- Recherche
+* TODO Jalon 5 -- Recherche
 
-GBFS et BFS, décompte des sous-buts, budgets. Critère : les 66 instances du
-papier ICAPS-27.
-
-* TODO Jalon 4 -- Parseur et analyse EPDDL
-
-Guide, section 4 ; sur les 100 instances et les listings du guide.
-
-* TODO Jalon 5 -- Grounding
-
-Guide, section 5 ; testé contre les exports JSON de plank.
+GBFS et BFS, décompte des sous-buts, budgets, algorithmes interchangeables,
+statistiques, banc d'essai. Critère : les 66 instances du papier ICAPS-27.
 
 * TODO Jalon 6 -- Façade et commande
 

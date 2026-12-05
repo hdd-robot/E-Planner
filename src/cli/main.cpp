@@ -23,7 +23,7 @@ constexpr std::string_view kUsage =
     "Commands:\n"
     "  solve     FILES... [-L DIR] [options]   search for a plan\n"
     "  validate  FILES... --plan PLAN          check and explain a plan\n"
-    "  ground    FILES... [-o task.json]       write the ground task (EPDDL guideline, section 6)\n"
+    "  ground    FILES...                      show the ground task\n"
     "  check     FILES...                      analyse without grounding\n"
     "\n"
     "Options:\n"

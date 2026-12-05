@@ -67,6 +67,12 @@ configure_file(src/core/BuildConfig.hpp.in
 # a shared libeplanner does not export).
 add_library(eplanner_internal OBJECT
     src/core/BuildInfo.cpp
+    src/del/Action.cpp
+    src/del/Formula.cpp
+    src/del/Label.cpp
+    src/del/ModelChecker.cpp
+    src/del/State.cpp
+    src/del/Update.cpp
 )
 set_target_properties(eplanner_internal PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_features(eplanner_internal PUBLIC cxx_std_17)
@@ -165,8 +171,13 @@ if(EPLANNER_BUILD_TESTS)
 
     add_executable(e-planner-tests
         tests/unit/test_id.cpp
+        tests/unit/test_bitset.cpp
         tests/unit/test_build_info.cpp
         tests/unit/test_version.cpp
+        tests/unit/del/test_formula.cpp
+        tests/unit/del/test_model_checking.cpp
+        tests/unit/del/test_canonicalize.cpp
+        tests/unit/del/test_update.cpp
     )
     target_compile_options(e-planner-tests PRIVATE ${EPLANNER_WARNINGS})
     target_link_libraries(e-planner-tests PRIVATE

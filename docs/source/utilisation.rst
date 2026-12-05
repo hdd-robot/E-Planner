@@ -12,7 +12,7 @@ Commandes
 
    $ e-planner solve    FICHIERS... [-L DIR] [options]
    $ e-planner validate FICHIERS... --plan PLAN
-   $ e-planner ground   FICHIERS... [-o tache.json]
+   $ e-planner ground   FICHIERS...
    $ e-planner check    FICHIERS...
 
 .. note::
@@ -58,6 +58,6 @@ Ils font partie de l'interface et ne changeront pas.
    * - 2
      - limite atteinte (temps, noeuds ou mémoire)
    * - 3
-     - erreur dans l'entrée : ligne de commande, fichier, EPDDL ou JSON
+     - erreur dans l'entrée : ligne de commande, fichier ou EPDDL
    * - 4
      - erreur interne d'E-Planner (un bug : merci de le signaler)
