@@ -212,3 +212,17 @@ l'arbre syntaxique sortaient de la bibliothèque partagée. Corrigé par un
 script de versions (=cmake/eplanner.map=) qui ne laisse que l'API publique,
 et vérifié par un nouveau test (=exports=).
 
+* 2026-12-05 -- Jalon 3 : chargement et exigences
+Commit du parseur (=5b764bb=) poussé : CI verte, 9 jobs sur 9.
+
+Fait : chargement d'une tâche selon les règles de l'architecture (9.1) et
+treillis des exigences (guide 4.6). Les 61 clés sont exactement celles de
+la liste du guide et de plank (comparées automatiquement). Implications et
+abréviations écrites comme des règles "de A on déduit B", fermées par point
+fixe. Les 100 problèmes de l'IPC se chargent avec leur domaine, leur
+bibliothèque étant trouvée par =-L= comme en ligne de commande.
+
+Choix : une bibliothèque trouvée par =-L= mais qui ne déclare pas le bon nom
+(ou qui n'est pas une bibliothèque) donne une seule erreur, sans "bibliothèque
+manquante" en plus.
+

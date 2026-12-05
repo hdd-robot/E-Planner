@@ -56,10 +56,19 @@ syntaxique avec positions, reprise sur erreur par élément. Les 114 fichiers
 des instances (100 problèmes, 11 domaines, 3 bibliothèques) et les listings
 1 à 12 du guide sont lus sans diagnostic.
 
-** TODO Analyse (architecture, section 10)
-Exigences et leur treillis, résolution des noms et des types, faits,
-conditions d'événements, conditions d'observabilité, état initial ;
-chargement des trois fichiers (section 9.1).
+** FAIT Chargement et exigences                                   :2026-12-05:
+Les trois fichiers dans n'importe quel ordre, liens par nom, recherche
+=-L=, avertissement pour une bibliothèque inutilisée ; les 61 exigences du
+guide et leur treillis. Les 100 problèmes de l'IPC se chargent avec leur
+domaine et leur bibliothèque trouvée par =-L=.
+
+** TODO Noms et types
+Déclarations multiples réunies, compatibilité des types (Déf. 22),
+résolution des noms par portées, sens de =basic=.
+
+** TODO Règles du guide
+Exigences de chaque construction, compréhensions sur des faits, conditions
+d'événements, conditions d'observabilité, état initial.
 
 * TODO Jalon 4 -- Grounding
 

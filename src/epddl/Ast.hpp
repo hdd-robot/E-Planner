@@ -30,9 +30,6 @@ struct Name {
 /// A term is a name or a variable.
 using Term = Name;
 
-/// A requirement key, with its leading ':' (guide 4.6).
-using Requirement = Name;
-
 /// <type>: a primitive type, or (either t1 ... tk) (guide 4.2.2).
 struct Type {
     std::vector<Name> primitives; ///< one element unless `either`
@@ -182,7 +179,7 @@ struct AgentGroupDecl {
 struct Problem {
     Name name;
     Name domain;
-    std::vector<Requirement> requirements;
+    std::vector<Name> requirements; ///< keys, with their ':'
     std::vector<TypedList> objects;
     std::vector<TypedList> agents;
     std::vector<AgentGroupDecl> agentGroups;
@@ -225,7 +222,7 @@ struct ActionType {
 /// <library> (guide 4.4).
 struct Library {
     Name name;
-    std::vector<Requirement> requirements;
+    std::vector<Name> requirements; ///< keys, with their ':'
     std::vector<ActionType> actionTypes;
     SourceLocation location;
 };
@@ -285,7 +282,7 @@ struct ActionDecl {
 struct Domain {
     Name name;
     std::vector<Name> libraries;
-    std::vector<Requirement> requirements;
+    std::vector<Name> requirements; ///< keys, with their ':'
     std::vector<TypedList> types;
     std::vector<PredicateDecl> predicates;
     std::vector<TypedList> constants;
