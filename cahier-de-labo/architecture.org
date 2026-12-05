@@ -601,7 +601,7 @@ puits de traces fourni par l'appelant.
 
 Une liste ~Diagnostics~ (gravité, code stable, message, position) rendue
 par ~diagnostics()~ après le chargement : effets contradictoires (décision
-13.3), bibliothèque inutilisée (9.1), etc. La commande les affiche ; un
+13.3), bibliothèque non citée par le domaine (9.1), etc. La commande les affiche ; un
 hôte les journalise à sa manière.
 
 *** Traces
@@ -829,8 +829,8 @@ Points qui demandent de l'attention :
 ** 9.1 Chargement des fichiers
 
 Une tâche comprend un problème, un domaine et zéro, une ou plusieurs
-bibliothèques de types d'action (T = (Prob, Dom, Libs), guide 5). Un
-domaine sans bibliothèque n'utilise que le type ~basic~.
+bibliothèques de types d'action (T = (Prob, Dom, Libs), guide 5). Le type
+~basic~ est toujours disponible (section 10).
 
 ~SpecificationLoader~ (module ~epddl~) produit une
 ~Specification { problem, domain, libraries }~ selon ces règles :
@@ -847,7 +847,11 @@ domaine sans bibliothèque n'utilise que le type ~basic~.
    demandé, dans les dossiers ~-L~ (dans leur ordre) sous le nom
    ~<nom>.epddl~, et le nom déclaré dans le fichier doit être ~<nom>~.
    Aucune recherche implicite.
-5. Une bibliothèque fournie mais non utilisée produit un avertissement.
+5. Une bibliothèque fournie mais non citée par le domaine est utilisée
+   quand même, après les bibliothèques citées, avec un avertissement
+   (~load.uncited-library~). Le guide (4.5) veut qu'elle soit citée, mais le
+   domaine cloud-scheduling de l'IPC 2026 ne cite pas la sienne, et plank
+   utilise toutes les bibliothèques données.
 6. Les exigences des trois niveaux s'additionnent.
 
 Chaque position d'erreur porte le nom de son fichier.
@@ -865,7 +869,15 @@ non groundée. Elle vérifie tout ce que le guide impose avant le grounding :
   refusée si l'exigence n'est pas déclarée. Sans exigence, ~:pal~ (le
   fragment de base, guide 4.1).
 - Résolution des noms par portées, types et compatibilité de types
-  (Déf. 22).
+  (Déf. 22), stricte : une variable de type ~object~ ne peut pas être
+  l'argument ~block~ d'un prédicat. Une variable sans type est un
+  ~object~ (comme en PDDL et dans plank). Une portée intérieure masque une
+  variable de même nom ; deux variables de même nom dans une même liste
+  sont une erreur.
+- Déclarations multiples réunies (guide 5.1) si elles s'accordent : même
+  nature et même type pour une entité, même signature pour un prédicat,
+  même surtype pour un type ; un groupe d'agents, un événement, une action
+  ou un type d'action ne se déclare qu'une fois.
 - Les conditions des compréhensions de liste ne portent que sur des faits,
   sans modalité (guide 4.2.2).
 - Conditions d'événements des types d'action (~:trivial-postconditions~,
@@ -873,8 +885,9 @@ non groundée. Elle vérifie tout ce que le guide impose avant le grounding :
 - Les quatre règles des conditions d'observabilité (guide 4.5.3) : une
   condition par agent sauf défaut, pas de doublon, un ~else~ ou un défaut
   pour chaque si-sinon, au plus un défaut.
-- Type d'action ~basic~ implicite quand le domaine n'importe aucune
-  bibliothèque.
+- Type d'action ~basic~ toujours disponible, et réservé : la grammaire
+  (4.5.3) et le listing 12 l'utilisent avec une bibliothèque, bien que la
+  section 5.3 ne le prévoie que sans.
 - Les faits restent des faits : aucun effet ne porte sur un prédicat
   déclaré ~:fact~, et une étiquette d'un état initial explicite ne
   contredit pas ~:facts-init~.

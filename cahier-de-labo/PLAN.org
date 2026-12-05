@@ -58,13 +58,15 @@ des instances (100 problèmes, 11 domaines, 3 bibliothèques) et les listings
 
 ** FAIT Chargement et exigences                                   :2026-12-05:
 Les trois fichiers dans n'importe quel ordre, liens par nom, recherche
-=-L=, avertissement pour une bibliothèque inutilisée ; les 61 exigences du
+=-L=, avertissement pour une bibliothèque non citée ; les 61 exigences du
 guide et leur treillis. Les 100 problèmes de l'IPC se chargent avec leur
 domaine et leur bibliothèque trouvée par =-L=.
 
-** TODO Noms et types
-Déclarations multiples réunies, compatibilité des types (Déf. 22),
-résolution des noms par portées, sens de =basic=.
+** FAIT Noms et types                                             :2026-12-05:
+Table des types (Déf. 22), table des symboles avec déclarations multiples
+réunies, résolution des noms par portées dans chaque construction, type
+d'action =basic=. Les 100 problèmes de l'IPC et le listing 4 du guide
+(avec ses domaine et bibliothèque) passent l'analyse.
 
 ** TODO Règles du guide
 Exigences de chaque construction, compréhensions sur des faits, conditions

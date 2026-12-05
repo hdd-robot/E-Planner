@@ -97,11 +97,13 @@ TEST_CASE("loading errors", "[epddl][loader][errors]") {
             std::vector<std::string>{"analysis.unknown-requirement"});
 }
 
-TEST_CASE("an unused library is a warning", "[epddl][loader]") {
-    LoadResult r = loadSources({{"p", kProblem}, {"d", "(define (domain d))"}, {"l1", kLib1}});
+TEST_CASE("a library given but not cited is used, with a warning", "[epddl][loader]") {
+    LoadResult r = loadSources({{"l2", kLib2}, {"p", kProblem}, {"d", "(define (domain d))"}});
     REQUIRE(r.specification.has_value());
-    REQUIRE(codes(r) == std::vector<std::string>{"load.unused-library"});
+    REQUIRE(codes(r) == std::vector<std::string>{"load.uncited-library"});
     REQUIRE(r.diagnostics[0].severity == eplanner::core::Severity::Warning);
+    REQUIRE(r.specification->libraries.size() == 1);
+    REQUIRE(r.specification->declared.has(Requirement::Typing));
 }
 
 TEST_CASE("libraries are searched only in the -L directories", "[epddl][loader]") {

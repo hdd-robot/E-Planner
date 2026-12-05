@@ -18,7 +18,9 @@ namespace eplanner::epddl {
 struct Specification {
     Problem problem;
     Domain domain;
-    std::vector<Library> libraries; ///< in the order of the domain
+    /// The libraries cited by the domain, in its order, then those given
+    /// but not cited, in the order given.
+    std::vector<Library> libraries;
     /// Declared requirements (with :pal if none), before closure.
     RequirementSet declared;
     /// declared.closure(): what the analysis checks against.

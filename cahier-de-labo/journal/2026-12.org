@@ -226,3 +226,34 @@ Choix : une bibliothèque trouvée par =-L= mais qui ne déclare pas le bon nom
 (ou qui n'est pas une bibliothèque) donne une seule erreur, sans "bibliothèque
 manquante" en plus.
 
+* 2026-12-05 -- Jalon 3 : noms et types
+Commit du chargement (=5913e4f=) poussé : CI verte, 9 jobs sur 9.
+
+Fait : table des types et compatibilité (Déf. 22), table des symboles,
+résolution de chaque nom par portées (formules, listes =:forall=, effets,
+types d'action, actions, état initial, buts). Les 100 problèmes de l'IPC et
+le listing 4 du guide passent l'analyse ; chaque code d'erreur a son test.
+
+Décisions :
+1. Compatibilité stricte (Déf. 22) entre le type d'un terme et celui de
+   l'argument. Aucune des 100 instances ne la viole : pas besoin d'une
+   règle plus lâche.
+2. Variable sans type : =object=, comme en PDDL et dans plank. Le guide ne
+   le dit que pour les objets et les constantes.
+3. =basic= toujours disponible. Le guide se contredit : la section 5.3 ne le
+   prévoit que sans bibliothèque, mais la grammaire (4.5.3) l'accepte
+   toujours et le listing 12 l'emploie avec =my-library= ("The basic action
+   type can always be used"). Une bibliothèque ne peut pas définir un type
+   =basic=.
+4. Bibliothèque donnée mais non citée par le domaine : utilisée, avec un
+   avertissement. Le domaine cloud-scheduling (10 problèmes) emploie les
+   types de =intermediate= sans la citer ; plank prend toutes les
+   bibliothèques données. Le test des instances la donne explicitement,
+   comme le fait l'IPC.
+5. =(:types agent)= : déjà refusé par le parseur (les types réservés sont
+   des jetons), donc aucun contrôle dans l'analyse.
+
+Remarque : le listing 5 du guide est un extrait (pas d'objets, et ses
+=:facts-init= sur des salles viennent d'un autre exemple) ; il n'est pas
+analysable seul.
+

@@ -4,7 +4,9 @@
 // 3. links by name: the problem names its domain, the domain its libraries;
 // 4. a missing library is searched in the -L directories, as <name>.epddl,
 //    whose declared name must be <name>; nothing is searched otherwise;
-// 5. a library given but not used gives a warning;
+// 5. a library given but not cited by the domain is used all the same, after
+//    the cited ones, with a warning: the guide (4.5) wants it cited, but an
+//    IPC 2026 domain (cloud-scheduling) relies on it, as plank does;
 // 6. the requirements of the three levels add up.
 #include "epddl/Loader.hpp"
 
@@ -168,11 +170,14 @@ LoadResult Loader::finish() {
             used[index] = true;
             ordered.push_back(libraries_[index]);
         }
-        for (std::size_t k = 0; k < libraries_.size(); ++k)
-            if (!used[k])
-                warning(libraries_[k].location, "load.unused-library",
-                        "library '" + libraries_[k].name.text + "' is not used by domain '" +
-                            domain_->name.text + "'");
+        for (std::size_t k = 0; k < libraries_.size(); ++k) {
+            if (used[k])
+                continue;
+            warning(libraries_[k].location, "load.uncited-library",
+                    "library '" + libraries_[k].name.text + "' is not cited by domain '" +
+                        domain_->name.text + "' (guide 4.5); it is used because it was given");
+            ordered.push_back(libraries_[k]);
+        }
     }
 
     if (problem_ && domain_) {

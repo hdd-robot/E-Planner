@@ -88,9 +88,11 @@ add_library(eplanner_internal OBJECT
     src/del/ModelChecker.cpp
     src/del/State.cpp
     src/del/Update.cpp
+    src/epddl/Analysis.cpp
     src/epddl/Loader.cpp
     src/epddl/Parser.cpp
     src/epddl/Requirements.cpp
+    src/epddl/Types.cpp
     ${BISON_EpddlParser_OUTPUTS}
     ${FLEX_EpddlLexer_OUTPUTS}
 )
@@ -212,6 +214,7 @@ if(EPLANNER_BUILD_TESTS)
         tests/unit/epddl/test_parser_errors.cpp
         tests/unit/epddl/test_requirements.cpp
         tests/unit/epddl/test_loader.cpp
+        tests/unit/epddl/test_analysis.cpp
     )
     target_compile_definitions(e-planner-tests PRIVATE
         EPLANNER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
