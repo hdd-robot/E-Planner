@@ -1,0 +1,85 @@
+# Continuous integration of E-Planner (architecture, sections 8.2, 8.5, 12).
+#
+# - build and test on Linux x86-64 and ARM64 (Raspberry Pi 4 of ratbot),
+#   with and without instrumentation, static and shared;
+# - ASan+UBSan and TSan;
+# - install, then build a separate project with find_package(E-Planner);
+# - Sphinx documentation (warnings are errors) and keyboard-only characters.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  DEPS: build-essential cmake catch2 python3
+
+jobs:
+  build:
+    name: ${{ matrix.arch }} ${{ matrix.variant }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86-64, runner: ubuntu-24.04,     variant: instrumented, flags: "" }
+          - { arch: x86-64, runner: ubuntu-24.04,     variant: bare,         flags: "-DEPLANNER_STATS=OFF -DEPLANNER_TRACE=OFF" }
+          - { arch: x86-64, runner: ubuntu-24.04,     variant: shared,       flags: "-DBUILD_SHARED_LIBS=ON" }
+          - { arch: arm64,  runner: ubuntu-24.04-arm, variant: instrumented, flags: "" }
+          - { arch: arm64,  runner: ubuntu-24.04-arm, variant: bare,         flags: "-DEPLANNER_STATS=OFF -DEPLANNER_TRACE=OFF" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS
+      - name: configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DEPLANNER_WERROR=ON ${{ matrix.flags }}
+      - name: build
+        run: cmake --build build -j"$(nproc)"
+      - name: test
+        run: ctest --test-dir build --output-on-failure
+      - name: install and use from another project
+        run: |
+          cmake --install build --prefix "$PWD/prefix"
+          cmake -S tests/consumer -B consumer -DCMAKE_PREFIX_PATH="$PWD/prefix"
+          cmake --build consumer
+          ./consumer/consumer
+
+  sanitizers:
+    name: x86-64 ${{ matrix.sanitizer }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [address, thread]
+    steps:
+      - uses: actions/checkout@v4
+      - name: dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS
+      - name: configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DEPLANNER_WERROR=ON -DEPLANNER_SANITIZE=${{ matrix.sanitizer }}
+      - name: build
+        run: cmake --build build -j"$(nproc)"
+      - name: test
+        run: ctest --test-dir build --output-on-failure
+
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # page dates come from git
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: dependencies
+        run: pip install -q -r docs/requirements.txt
+      - name: build
+        run: sphinx-build -W --keep-going -b html docs/source docs/build/html
+
+  characters:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: keyboard-only characters
+        run: scripts/check-characters.sh

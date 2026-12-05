@@ -1,0 +1,14 @@
+// Version of E-Planner, fixed at build time.
+//
+// The macros give the version of the headers a program is compiled with;
+// eplanner::version() (BuildInfo.hpp) gives the version of the library it
+// runs with. Before 1.0, a change of minor version may break the API.
+#ifndef EPLANNER_VERSION_HPP
+#define EPLANNER_VERSION_HPP
+
+#define EPLANNER_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define EPLANNER_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define EPLANNER_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define EPLANNER_VERSION_STRING "@PROJECT_VERSION@"
+
+#endif

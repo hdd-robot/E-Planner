@@ -89,3 +89,23 @@ désactivables à la compilation (options CMake =EPLANNER_STATS= et
 =Basic= ou =Detailed=, recherche instanciée par niveau pour ne rien tester
 par noeud). Seuls les compteurs nécessaires aux budgets restent toujours
 actifs.
+
+* 2026-12-05 -- Jalon 1 : squelette
+Construit en local, GCC 11.4, CMake 3.22, Ubuntu 22.04, x86-64. Cinq
+variantes construites avec =-Werror=, 10 tests sur 10 dans chacune :
+statique, partagée, sans instrumentation (=EPLANNER_STATS=OFF=,
+=EPLANNER_TRACE=OFF=), ASan+UBSan, TSan. =nm -D= sur la bibliothèque
+partagée : seuls =eplanner::version()= et =eplanner::buildInfo()= sont
+exportés. Installation puis projet témoin (=tests/consumer=) construit par
+=find_package(E-Planner)=, en statique et en partagé : ok.
+
+Choix : bibliothèque interne en objets (=eplanner_internal=), liée à la
+fois dans =libeplanner= et dans les tests, pour tester le code interne même
+quand la bibliothèque partagée ne l'exporte pas. CI sur GitHub Actions
+plutôt que Woodpecker (comme gAgent) : le dépôt est sur GitHub, public, et
+GitHub fournit des machines ARM64. Le hachage des identifiants est
+SplitMix64, valeurs de référence figées dans un test. Messages de la
+commande en anglais, comme le code.
+
+Pas encore vu : la CI sur GitHub (dépôt non poussé), donc rien encore sur
+ARM64 ; =clang-format= absent de la machine.

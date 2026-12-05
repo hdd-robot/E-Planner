@@ -8,7 +8,7 @@
 project = 'E-Planner'
 copyright = '2026, Halim Djerroud'
 author = 'Halim Djerroud'
-release = '0.0.0'
+release = '0.0.1'
 
 # -- General configuration ---------------------------------------------------
 

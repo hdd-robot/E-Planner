@@ -20,9 +20,20 @@ Lecture complète de S-Planner, de DEPTH-fix, de plank et du guide EPDDL.
 Document d'architecture écrit, revu, puis validé ; décisions consignées dans
 sa section 13.
 
-* TODO Jalon 1 -- Squelette
+* EN-COURS Jalon 1 -- Squelette
 
 CMake, options, sanitizers, CI (x86-64 et ARM64), conventions.
+
+Fait le 2026-12-05 et vérifié en local (x86-64) : bibliothèque statique ou
+partagée qui n'exporte que l'API publique, commande =e-planner=,
+installation et =find_package(E-Planner)=, options =EPLANNER_STATS= et
+=EPLANNER_TRACE= (code non compilé si OFF), sanitizers, identifiants
+typés, tests Catch2, CI GitHub Actions, vérification des caractères,
+conventions (=CONTRIBUTING.md=).
+
+Reste : voir la CI passer sur GitHub, en particulier sur ARM64 (le dépôt
+n'est pas encore poussé) ; installer =clang-format= et vérifier la mise en
+forme.
 
 * TODO Jalon 2 -- Noyau DEL et lecteur JSON
 
