@@ -100,6 +100,23 @@ TEST_CASE("an unreadable file", "[epddl][parser][errors]") {
     REQUIRE(codes(parseFile(EPLANNER_SOURCE_DIR)) == std::vector<std::string>{"load.unreadable"});
 }
 
+TEST_CASE("nesting is bounded", "[epddl][parser][errors]") {
+    const auto goal = [](int depth) {
+        std::string g;
+        for (int k = 0; k < depth; ++k)
+            g += "(not ";
+        g += "(p)" + std::string(static_cast<std::size_t>(depth), ')');
+        return parseText("(define (problem p) (:domain d) (:goal " + g + "))", "p.epddl");
+    };
+    // define and :goal take two levels, (p) one.
+    REQUIRE(goal(253).diagnostics.empty());
+    const ParseResult deep = goal(254);
+    REQUIRE(codes(deep) == std::vector<std::string>{"parse.too-deep"});
+    REQUIRE(deep.diagnostics[0].location.column > 1);
+    // Far deeper: an error, not a crash, and in linear time.
+    REQUIRE(codes(goal(1000000)) == std::vector<std::string>{"parse.too-deep"});
+}
+
 TEST_CASE("an empty source", "[epddl][parser][errors]") {
     ParseResult r = parseText("", "empty.epddl");
     REQUIRE(codes(r) == std::vector<std::string>{"parse.syntax"});

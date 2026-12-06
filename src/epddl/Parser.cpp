@@ -89,9 +89,15 @@ ParseResult parseText(std::string_view text, const std::string& sourceName) {
         Scanner scanner;
         eplanner_epddl__scan_bytes(text.data(), static_cast<int>(text.size()), scanner.get());
         parser p(scanner.get(), drv);
-        const int status = p.parse();
-        if (status != 0 && !core::hasErrors(drv.diagnostics()))
-            drv.error(drv.position(), "parse.syntax", "syntax error");
+        try {
+            const int status = p.parse();
+            if (status != 0 && !core::hasErrors(drv.diagnostics()))
+                drv.error(drv.position(), "parse.syntax", "syntax error");
+        } catch (const TooDeep& e) {
+            drv.error(e.where, "parse.too-deep",
+                      "more than " + std::to_string(Driver::kMaxDepth) +
+                          " nested parentheses (architecture, section 9)");
+        }
     }
     result.diagnostics = std::move(drv.diagnostics());
     if (!core::hasErrors(result.diagnostics))

@@ -66,6 +66,11 @@ State update(ModelChecker& checker, const AbstractAction& action, LabelTable& la
     EPLANNER_CHECK(&labels == &checker.labels(), "labels of another table");
     if (!isApplicable(checker, action))
         throw core::ModelError("action '" + action.name() + "' is not applicable");
+    // Bitset::set does not check its index: the atoms of the
+    // postconditions must be atoms of the labels.
+    for (std::uint32_t e = 0; e < action.numEvents(); ++e)
+        for (const auto& post : action.event(EventId(e)).postconditions)
+            EPLANNER_CHECK(post.first.value() < labels.numAtoms(), "postcondition atom out of range");
     const State& s = checker.state();
     const std::vector<ObsTypeId> type = observabilityTypes(checker, action);
     const std::size_t n = s.numWorlds();

@@ -332,3 +332,20 @@ Reste pour le jalon 4 : un groupe défini sous =:forall= par une variable de
 type =agent-group= pourrait former un cycle visible seulement à
 l'expansion ; règles 1 et 2 des conditions d'observabilité.
 
+** Revue avant le jalon 4 (2026-12-06)
+
+Revue de tout le code (core, del, epddl, cli, CMake, CI) et lecture
+critique de l'architecture.
+
+Deux défauts corrigés :
+- Une formule imbriquée profondément faisait exploser le temps du parseur :
+  chaque règle copiait son sous-arbre (={$2}= construit une liste
+  d'initialisation, donc une copie), soit un coût quadratique. 100 000
+  =(not= ne finissaient pas en cinq minutes. Les sous-arbres sont
+  maintenant déplacés, et la profondeur est bornée à 256
+  (=parse.too-deep=), car l'analyse et le grounding sont récursifs et
+  feraient déborder la pile.
+- =update= ne vérifiait pas que les atomes des postconditions sont des
+  atomes des étiquettes ; =Bitset::set= ne vérifie pas son indice. C'est
+  maintenant une =InternalError=.
+

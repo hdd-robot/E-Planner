@@ -814,6 +814,10 @@ Points qui demandent de l'attention :
   premier niveau fautif (profondeur 1) et rend le jeton ~ITEM_RECOVERED~,
   attendu par les règles ~item: error ITEM_RECOVERED~. Une erreur par
   élément fautif, et le reste du fichier est lu.
+- *Profondeur bornée.* Au-delà de 256 parenthèses imbriquées, le scanner
+  arrête la lecture du fichier (~parse.too-deep~). Toutes les passes qui
+  suivent sont récursives : la borne limite leur pile, même dans un thread
+  de l'hôte à petite pile. Les instances de l'IPC vont jusqu'à 10.
 - *Codes des diagnostics* : ~module.cause~, par exemple ~parse.syntax~,
   ~parse.character~, ~parse.event-condition~, ~load.unreadable~.
 - Constructions à couvrir : exigences ; objets, agents et groupes

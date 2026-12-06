@@ -46,7 +46,13 @@ NAME        [a-zA-Z][a-zA-Z0-9_-]*
 \n+             { loc.lines(static_cast<int>(yyleng)); loc.step(); }
 ;[^\n]*         { loc.step(); }
 
-"("             { ++drv.depth(); if (!drv.recovering()) return Parser::make_LPAREN(loc); loc.step(); }
+"("             {
+                    if (++drv.depth() > eplanner::epddl::Driver::kMaxDepth)
+                        throw eplanner::epddl::TooDeep{loc};
+                    if (!drv.recovering())
+                        return Parser::make_LPAREN(loc);
+                    loc.step();
+                }
 ")"             {
                     --drv.depth();
                     if (drv.recovering()) {

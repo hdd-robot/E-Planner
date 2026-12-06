@@ -263,3 +263,15 @@ TEST_CASE("the null action leaves the state unchanged", "[del][update]") {
     State s = b.figure3({1, 2});
     REQUIRE(b.apply(s, b.announcement(b.arena.top())) == s);
 }
+
+TEST_CASE("a postcondition on an unknown atom is an internal error", "[del][update]") {
+    Blocks b;
+    State s = b.figure3({1});
+    Relation q(1);
+    q.add(0, 0);
+    const AtomId outside(static_cast<AtomId::value_type>(b.labels.numAtoms()));
+    AbstractAction a = b.standard("bad", {Event{"e", b.arena.top(), {{outside, b.arena.top()}}}},
+                                  {0}, {q, q, q});
+    ModelChecker checker(b.arena, b.labels, s);
+    REQUIRE_THROWS_AS(update(checker, a, b.labels), eplanner::core::InternalError);
+}

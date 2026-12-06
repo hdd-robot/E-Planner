@@ -15,6 +15,12 @@
 
 namespace eplanner::epddl {
 
+/// Thrown by the scanner past Driver::kMaxDepth; parseText() turns it into
+/// the diagnostic parse.too-deep.
+struct TooDeep {
+    location where;
+};
+
 class Driver {
 public:
     explicit Driver(const std::string& sourceName)
@@ -46,6 +52,10 @@ public:
     // returns ITEM_RECOVERED, matched by the rules "item: error
     // ITEM_RECOVERED".
     int& depth() noexcept { return depth_; }
+    /// Deepest nesting of parentheses accepted. Every later pass on the
+    /// tree is recursive: the limit bounds their stack use, even in a host
+    /// thread with a small stack. The IPC 2026 instances go to depth 10.
+    static constexpr int kMaxDepth = 256;
     void startRecovery() noexcept { recovering_ = true; }
     bool recovering() const noexcept { return recovering_; }
     void endRecovery() noexcept { recovering_ = false; }

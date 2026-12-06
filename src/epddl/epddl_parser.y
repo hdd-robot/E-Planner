@@ -78,11 +78,27 @@ List<T> quantified(FormalParams params, List<T> body, SourceLocation where) {
     return list;
 }
 
+// The children are moved in, never copied: a brace list ({$2}) would copy
+// the whole subtree at each level.
+Formula formula(Formula::Kind kind, Formula child, SourceLocation where) {
+    Formula f;
+    f.kind = kind;
+    f.children.push_back(std::move(child));
+    f.location = std::move(where);
+    return f;
+}
+
 Formula formula(Formula::Kind kind, std::vector<Formula> children, SourceLocation where) {
     Formula f;
     f.kind = kind;
     f.children = std::move(children);
     f.location = std::move(where);
+    return f;
+}
+
+Formula formula(Formula::Kind kind, Formula first, Formula second, SourceLocation where) {
+    Formula f = formula(kind, std::move(first), std::move(where));
+    f.children.push_back(std::move(second));
     return f;
 }
 
@@ -247,16 +263,16 @@ formula_body
     | atom_body              { $$.kind = Formula::Kind::Atom; $$.atom = $1; }
     | "=" term term          { $$.kind = Formula::Kind::Equal; $$.terms = {$2, $3}; }
     | "/=" term term         { $$.kind = Formula::Kind::NotEqual; $$.terms = {$2, $3}; }
-    | "not" formula          { $$ = formula(Formula::Kind::Not, {$2}, drv.at(@1)); }
+    | "not" formula          { $$ = formula(Formula::Kind::Not, $2, drv.at(@1)); }
     | "and" formulas1        { $$ = formula(Formula::Kind::And, $2, drv.at(@1)); }
     | "or" formulas1         { $$ = formula(Formula::Kind::Or, $2, drv.at(@1)); }
-    | "imply" formula formula  { $$ = formula(Formula::Kind::Imply, {$2, $3}, drv.at(@1)); }
+    | "imply" formula formula  { $$ = formula(Formula::Kind::Imply, $2, $3, drv.at(@1)); }
     | "forall" formal_params formula
-        { $$ = formula(Formula::Kind::Forall, {$3}, drv.at(@1)); $$.params.push_back($2); }
+        { $$ = formula(Formula::Kind::Forall, $3, drv.at(@1)); $$.params.push_back($2); }
     | "exists" formal_params formula
-        { $$ = formula(Formula::Kind::Exists, {$3}, drv.at(@1)); $$.params.push_back($2); }
+        { $$ = formula(Formula::Kind::Exists, $3, drv.at(@1)); $$.params.push_back($2); }
     | modality formula
-        { $$ = formula(Formula::Kind::Modal, {$2}, drv.at(@1)); $$.modality = $1; }
+        { $$ = formula(Formula::Kind::Modal, $2, drv.at(@1)); $$.modality = $1; }
     ;
 
 /* <modality> ::= [ <modality-name>? <modality-index> ]
