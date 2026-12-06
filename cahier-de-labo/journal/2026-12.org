@@ -358,3 +358,46 @@ restent ouverts, à leur place (questions 14.3 et 14.4, jalons 6 et 7).
 Méthode pour la suite : les sections des jalons futurs restent des
 esquisses ; on ne fixe les noms et les détails qu'une fois le code écrit.
 
+** Jalon 4, étape 1 : atomes et agents (2026-12-06)
+
+Module =ground= : =NameTable= (nom vers identifiant, dans un ordre fixe) et
+=Atoms= : P = instances des prédicats qui ne sont pas des faits, sur les
+entités de type compatible (Déf. 22), par prédicat dans l'ordre de
+déclaration puis par tuple dans l'ordre lexicographique des entités ; les
+agents dans l'ordre de déclaration.
+
+Comparaison avec plank (export JSON, second avis seulement) : mêmes atomes
+et mêmes agents sur 97 instances. plank compte les faits parmi ses atomes ;
+nous les mettons à part (architecture, section 5.3), et une fois ses faits
+retirés les ensembles sont égaux. sc-03-04 et sc-04-05 sont refusées par
+notre analyse (jalon 3) ; gos-13-all dépasse 8 Go ou deux minutes chez
+plank, et donne chez nous 13 agents et 13 atomes en un instant.
+
+Piège évité : =for (auto& n : groundAgents(...).names())= itérait sur un
+temporaire détruit. =names()= appelé sur un temporaire rend maintenant ses
+noms par valeur.
+
+** Jalon 4, étape 2 : traduction des formules (2026-12-06)
+
+=ground/Translation= : la fonction tau de la Déf. 24. Les atomes deviennent
+des atomes groundés, un fait devient vrai ou faux selon =:facts-init=, =
+et /= sont évalués, forall et exists deviennent des conjonctions et des
+disjonctions sur l'ensemble induit de leur compréhension, et un indice de
+modalité devient un groupe d'agents (un agent, les agents d'un groupe
+déclaré, l'expansion d'une liste, Ag pour =All=). Le but est la conjonction
+des traductions de tous les =:goal= (5.2). Testé sur le but du listing 4 et
+sur l'exemple 16 du guide.
+
+Deux cas que le guide ne traite pas explicitement :
+- Un indice de modalité qui ne désigne aucun agent (une compréhension
+  vide) : [] phi est vrai, <> phi est faux, de même pour Kw. et C. (aucun
+  agent à vérifier, aucun successeur). L'arène n'admet pas de groupe vide.
+- Un groupe qui se contient à travers un =:forall= sur une variable de
+  type agent-group, que l'analyse ne peut pas voir (jalon 3) : erreur
+  =ground.group-cycle= au grounding, levée comme =GroundingError=.
+
+Comparaison avec plank : la formule du but, normalisée des deux côtés de
+la même façon (and et or aplatis et triés, doubles négations retirées,
+constantes propagées, faits remplacés par leur valeur), est identique sur
+les 97 instances comparables.
+

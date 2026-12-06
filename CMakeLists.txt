@@ -97,6 +97,8 @@ add_library(eplanner_internal OBJECT
     src/epddl/Rules.cpp
     src/epddl/Symbols.cpp
     src/epddl/Types.cpp
+    src/ground/Atoms.cpp
+    src/ground/Translation.cpp
     ${BISON_EpddlParser_OUTPUTS}
     ${FLEX_EpddlLexer_OUTPUTS}
 )
@@ -219,6 +221,8 @@ if(EPLANNER_BUILD_TESTS)
         tests/unit/epddl/test_requirements.cpp
         tests/unit/epddl/test_loader.cpp
         tests/unit/epddl/test_analysis.cpp
+        tests/unit/ground/test_atoms.cpp
+        tests/unit/ground/test_translation.cpp
     )
     target_compile_definitions(e-planner-tests PRIVATE
         EPLANNER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
