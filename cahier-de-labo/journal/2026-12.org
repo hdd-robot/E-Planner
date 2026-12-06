@@ -401,3 +401,38 @@ la même façon (and et or aplatis et triés, doubles négations retirées,
 constantes propagées, faits remplacés par leur valeur), est identique sur
 les 97 instances comparables.
 
+** Jalon 4, étape 3 : état initial (2026-12-06)
+
+=ground/InitialState= donne s0 sous forme d'un =del::Model= (valuations,
+relations, mondes désignés) : la tâche est figée et n'a pas de table
+d'étiquettes ; =del::makeState= interne les valuations et canonicalise.
+- Explicite : exemple 17 retrouvé.
+- Théorie S5 finitaire : mondes = modèles de psi_worlds, énumérés par
+  retour arrière avec évaluation à trois valeurs (une branche s'arrête dès
+  que psi est faux ; dès qu'il est vrai, les atomes restants sont libres) ;
+  R_i = classes des mondes qui s'accordent sur les phi des [Kw. i] phi ;
+  désignés = psi_design.
+
+Deux écarts du guide avec lui-même ou avec l'IPC :
+- L'exemple 18 trouve trois mondes, mais la définition de 5.2 laisse
+  libres les atomes que psi_worlds ne fixe pas : 28 atomes du listing 5 le
+  sont, et même en les fixant à faux, chaque configuration laisse libres
+  les 5 atomes =on= des deux autres (3 x 32 - 3 x 4 + 1 = 85 mondes). On
+  suit la définition ; le test retrouve l'exemple 18, et l'état de
+  l'exemple 17, en décrivant chaque configuration complètement.
+- La valeur par défaut des atomes absents des formules de type 1 : voir la
+  décision 13.10 (le guide, pas plank, sans option).
+
+Plantages : deux fois le PC est tombé faute de mémoire. Un test laissait
+libres les 28 atomes du listing 5 (des centaines de millions de mondes).
+Corrigé dans le test, et surtout dans la bibliothèque : une théorie a au
+plus =maxWorlds= mondes (16384 par défaut, =ground.too-many-worlds=), en
+attendant les budgets de =LoadOptions=. Les mesures lourdes passent
+désormais sur une machine de test (36 coeurs, 125 Go) ; plank y prend
+plus de 25 Go sur gos-13-all sans finir, nous construisons ses 8192 mondes
+en moins de deux secondes.
+
+Comparaison des états canoniques avec plank sur l'IPC (décision 13.10) :
+87 identiques, 6 amc différents, 4 cn refusés, sc-03-04 et sc-04-05
+refusés par l'analyse, gos-13-all sans réponse de plank.
+

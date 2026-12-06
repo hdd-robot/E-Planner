@@ -998,7 +998,9 @@ contiendra) ; une action qui n'a plus d'événement désigné est écartée.
 - Bout en bout sur les 100 instances, chaque plan validé par la validation
   d'E-Planner et, si plank est installé, par ~plank validate~.
 - Reproduction du papier ICAPS-27 : GBFS avec les politiques de DEPTH-fix
-  doit résoudre les mêmes 66 instances.
+  doit résoudre les mêmes 66 instances, sauf là où notre état initial suit
+  le guide et non plank (décision 13.10) : les écarts sont listés, jamais
+  corrigés pour coller au papier.
 - ~progress~ : tests à part, puisque c'est une extension (section 8.1) ;
   avec observation complète il égale ~apply~ restreint à e*, et un agent
   ~Oblivious~ retrouve son état d'avant.
@@ -1058,6 +1060,21 @@ l'inverse le ferait.
    comme bibliothèque ni comme programme de conversion ; plank sert de
    référence de lecture pour écrire le parseur (section 9). Le seul JSON
    d'E-Planner est celui de ses résultats (plan, statistiques).
+10. *Etat initial d'une théorie S5 finitaire : le guide, pas plank.* Le
+    guide (4.3.2) dit qu'un atome absent des formules de type 1 est faux
+    dans les mondes désignés ; plank le laisse libre. Mesure sur l'IPC :
+    avec le guide, 87 instances donnent le même état que plank, les 6
+    instances amc en diffèrent (1 monde désigné au lieu de 2 à 64) et 4
+    instances cn n'ont plus de monde désigné (=ground.no-designated-world=,
+    elles ne décrivent le monde réel que du point de vue d'un agent). Les
+    instances amc montrent que c'est bien le sens voulu (amc-09-05-muddy :
+    "9 children; 5 are muddy", les enfants 6 à 9 ne sont pas cités).
+    Décision : le guide seulement, sans option de compatibilité : plank est
+    un second avis, pas une référence (il a ses propres bugs). Un atome que
+    psi_worlds ne contraint pas reste libre dans les mondes, comme le dit la
+    définition de 5.2 ; l'exemple 18, qui ne trouve que trois mondes, lit la
+    théorie comme un monde clos et contredit cette définition (journal,
+    2026-12-06). Les deux points sont à soumettre aux auteurs du guide.
 
 * 14. Questions ouvertes
 

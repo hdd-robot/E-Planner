@@ -7,6 +7,7 @@
 #define EPLANNER_DEL_RELATION_HPP
 
 #include "core/Bitset.hpp"
+#include "core/Error.hpp"
 #include "core/Hash.hpp"
 
 #include <cstddef>
@@ -23,6 +24,11 @@ public:
     std::size_t size() const noexcept { return rows_.size(); }
 
     void add(std::size_t from, std::size_t to) noexcept { rows_[from].set(to); }
+    /// R(from) := successors, a set of the same size as the relation.
+    void setSuccessors(std::size_t from, const core::Bitset& successors) {
+        EPLANNER_CHECK(successors.size() == rows_.size(), "row of the wrong size");
+        rows_[from] = successors;
+    }
     bool contains(std::size_t from, std::size_t to) const noexcept { return rows_[from].test(to); }
     /// R(w), the worlds accessible from w.
     const core::Bitset& successors(std::size_t from) const noexcept { return rows_[from]; }
