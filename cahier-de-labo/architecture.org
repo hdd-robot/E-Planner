@@ -268,8 +268,11 @@ Raffinement de couleurs, comme dans le papier ICAPS-27, en une seule passe :
 2. couleur initiale d'un monde : rang de sa valuation parmi les valuations
    distinctes, triées par contenu ;
 3. à chaque tour, la signature d'un monde est sa couleur suivie, pour
-   chaque agent, de l'ensemble trié des couleurs de ses successeurs ; les
-   nouvelles couleurs sont les rangs des signatures distinctes triées. On
+   chaque agent, de l'ensemble des couleurs de ses successeurs, représenté
+   par son rang parmi les ensembles de cet agent ; les nouvelles couleurs
+   sont les rangs des signatures distinctes triées. L'ensemble est calculé
+   une fois par *ligne* du builder, pas une fois par monde (décision
+   13.12). On
    s'arrête quand le nombre de couleurs ne change plus : la partition
    obtenue est la plus grande bisimulation ;
 4. quotient : un monde par couleur, numéroté par sa couleur ; un monde est
@@ -1057,6 +1060,9 @@ l'inverse le ferait.
    déclaré. Décision : *erreur explicite*, qui nomme l'action, l'agent et
    les mondes désignés en cause. A vérifier d'abord sur les 100 instances ;
    si le cas s'y présente, la question est soumise aux auteurs du guide.
+   Mesure du jalon 4 : aucune des 4001 actions applicables dans s0 n'est
+   dans ce cas (campagne 2026-12-06_grounding-ipc) ; les états atteints
+   seront vérifiés par la recherche.
 3. *Plusieurs effets sur un même atome : l'ajout l'emporte.* Le guide (5.3)
    pose post(e, p) = conjonction des conditions de Cond_p. Avec un seul
    effet sur p, c'est juste. Avec plusieurs, c'est faux dès qu'un effet
@@ -1118,6 +1124,20 @@ l'inverse le ferait.
     gardées, avec un *avertissement* (=ground.obs-redundant=) ; toute autre
     paire reste une erreur (=ground.obs-duplicate=). Ecart au guide, sans
     effet sur le sens de l'action.
+12. *Lignes partagées dans le builder et la canonicalisation.* Les
+    successeurs d'un monde pour un agent forment une ligne ; des mondes qui
+    ont les mêmes successeurs partagent la leur (une classe d'équivalence
+    est rangée une fois). ~makeState~ réunit les lignes égales de chaque
+    relation ; la mise à jour par produit donne la même ligne aux paires
+    (w, e) dont les mondes ont la même ligne dans s et dont l'événement est
+    le même ; la canonicalisation travaille ligne par ligne. Un tour de
+    raffinement coûte la somme des tailles des lignes *distinctes* (n par
+    agent pour une équivalence) au lieu du nombre d'arêtes (n^2). Mesure :
+    gos-13-all passe de 30 s et 5,4 Go à 0,25 s, avec des résultats
+    identiques (campagne 2026-12-06_grounding-ipc). ~addEdge~ écrit dans la
+    ligne de son seul monde (copie à l'écriture) : le partage ne change
+    jamais le modèle, ce que vérifie un test contre la construction arête
+    par arête.
 
 * 14. Questions ouvertes
 
@@ -1128,6 +1148,15 @@ l'inverse le ferait.
    derrière une interface interne ; on tranche au jalon 4, quand le parseur
    et le grounding permettent de mesurer le nombre de mondes et la forme
    des relations sur les 100 instances.
+   Mesure du jalon 4 (campagne 2026-12-06_grounding-ipc) : dans s0, toutes
+   les relations sont des équivalences (94 instances sur 94), jusqu'à 8192
+   mondes. Le temps perdu ne venait pas de la matrice mais des listes
+   d'arêtes du builder : réglé par les lignes partagées (décision 13.12).
+   Reste la mémoire d'un état : la matrice de gos-13-all occupe 109 Mo
+   (13 agents, 8192 mondes), et la recherche en garde un par noeud. On
+   garde la matrice pour l'instant ; la forme des relations après les
+   actions privées sera mesurée pendant la recherche (jalon 5) et la
+   représentation tranchée au jalon 8 (mémoire et performance).
 2. *Décomposition du but.* Garder exactement celle de DEPTH pour la
    reproduction, puis l'étudier comme sujet de recherche.
 3. *Etiquettes des états de l'API* (jalons 6 et 7). Dans une recherche, un

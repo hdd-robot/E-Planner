@@ -18,6 +18,7 @@ option(EPLANNER_BUILD_TESTS "Build the test suite (requires Catch2 v3)" ON)
 option(BUILD_SHARED_LIBS "Build libeplanner as a shared library (default: static)" OFF)
 option(EPLANNER_WERROR "Treat compiler warnings as errors" OFF)
 option(EPLANNER_BUILD_FUZZ "Build the robustness test of the EPDDL front end" OFF)
+option(EPLANNER_BUILD_BENCH "Build the measurement programs of the lab notebook" OFF)
 # Instrumentation (architecture, section 8.5). When OFF, the corresponding
 # code is not compiled at all.
 option(EPLANNER_STATS "Compile detailed statistics and sub-phase timing" ON)
@@ -203,6 +204,13 @@ install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/E-PlannerConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/E-Planner)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/e-planner)
+
+# -- Measurement programs (lab notebook campaigns) -------------------------------
+if(EPLANNER_BUILD_BENCH)
+    add_executable(e-planner-ground-stats bench/ground_stats.cpp)
+    target_compile_options(e-planner-ground-stats PRIVATE ${EPLANNER_WARNINGS})
+    target_link_libraries(e-planner-ground-stats PRIVATE eplanner_internal eplanner)
+endif()
 
 # -- Tests (Catch2 v3) ---------------------------------------------------------
 if(EPLANNER_BUILD_TESTS)

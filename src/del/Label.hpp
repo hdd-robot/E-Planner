@@ -31,15 +31,9 @@ public:
     const Bitset& valuation(LabelId label) const;
 
 private:
-    struct BitsetHash {
-        std::size_t operator()(const Bitset& b) const noexcept {
-            return static_cast<std::size_t>(b.hash());
-        }
-    };
-
     std::size_t numAtoms_;
     std::deque<Bitset> labels_; // a deque: references stay valid
-    std::unordered_map<Bitset, LabelId, BitsetHash> index_;
+    std::unordered_map<Bitset, LabelId, core::BitsetHash> index_;
 };
 
 } // namespace eplanner::del

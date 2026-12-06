@@ -75,16 +75,36 @@ règles 3 et 4 des conditions d'observabilité, état initial (cadres S5 ou
 KD45, théories S5 finitaires). 98 problèmes de l'IPC passent ; sc-03-04 et
 sc-04-05 sont refusés (faute de frappe dans les instances).
 
-* TODO Jalon 4 -- Grounding
+* FAIT Jalon 4 -- Grounding
 
 Guide, section 5 : les 100 instances deviennent des tâches.
 
-Mesure à faire : nombre de mondes et forme des relations sur les 100
-instances, pour trancher leur représentation (architecture, question 14.1).
-Première campagne du cahier.
+** FAIT Atomes, agents et formules                                :2026-12-06:
+Atomes et agents groundés, traduction tau (Déf. 24), but. Identiques à
+plank sur les 97 instances comparables.
 
-Vérification à faire : le cas du type d'observabilité ambigu (décision 13.2)
-se présente-t-il dans les 100 instances ?
+** FAIT Etat initial                                              :2026-12-06:
+Explicite, ou par théorie S5 finitaire (mondes énumérés comme modèles de
+psi_worlds). Le guide et non plank sur les atomes non cités (décision
+13.10) : les 4 cn n'ont pas de monde désigné.
+
+** FAIT Actions                                                   :2026-12-06:
+Actions abstraites (5.3), filtrage par les faits. Deux écarts au guide :
+l'ajout l'emporte quand plusieurs effets touchent un atome (13.3), une
+condition d'observabilité répétée est tolérée (13.11). Identiques à plank
+sur 85 instances ; les 8 sc diffèrent par un bug de plank.
+
+** FAIT Budgets et annulation                                     :2026-12-06:
+Temps, mémoire et jeton d'annulation (=core/Control.hpp=), communs avec la
+recherche ; 1 Gio par défaut pour le grounding.
+
+** FAIT Mesures                                                   :2026-12-06:
+Première campagne du cahier (=campagnes/2026-12-06_grounding-ipc=) : 94
+tâches, 35788 actions, toutes les relations de s0 sont des équivalences,
+aucun type d'observabilité ambigu dans s0 (13.2). La canonicalisation
+passe de 30 s à 0,25 s sur gos-13-all (lignes partagées, 13.12). Restent
+pour le jalon 8 : la mémoire d'un état dense (question 14.1) et
+l'énumération de cn-5-20 (2,2 s).
 
 * TODO Jalon 5 -- Recherche
 

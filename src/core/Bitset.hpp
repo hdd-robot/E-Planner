@@ -165,6 +165,13 @@ private:
     std::vector<Word> words_;
 };
 
+/// Hash by content, for unordered containers keyed by Bitset.
+struct BitsetHash {
+    std::size_t operator()(const Bitset& b) const noexcept {
+        return static_cast<std::size_t>(b.hash());
+    }
+};
+
 } // namespace eplanner::core
 
 #endif

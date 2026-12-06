@@ -2,6 +2,8 @@
 
 #include "del/KripkeBuilder.hpp"
 
+#include <unordered_map>
+
 #include <utility>
 
 namespace eplanner::del {
@@ -107,20 +109,46 @@ State update(ModelChecker& checker, const AbstractAction& action, LabelTable& la
                 model.designate(addPair(static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(e)));
         });
     });
-    // (w, e) R_i (v, f) iff w R_i v, e Q_type(i) f and v |= pre(f).
+    // (w, e) R_i (v, f) iff w R_i v, e Q_type(i) f and v |= pre(f). The
+    // successors of (w, e) depend only on R_i(w) and e: pairs whose worlds
+    // have the same row in s and whose events are the same share one row
+    // of the builder (decision 13.12).
+    std::vector<std::vector<std::uint32_t>> rowClass(s.numAgents(), std::vector<std::uint32_t>(n));
+    for (std::uint32_t i = 0; i < s.numAgents(); ++i) {
+        std::unordered_map<Bitset, std::uint32_t, core::BitsetHash> classes;
+        for (std::size_t w = 0; w < n; ++w)
+            rowClass[i][w] =
+                classes
+                    .emplace(s.relation(AgentId(i)).successors(w),
+                             static_cast<std::uint32_t>(classes.size()))
+                    .first->second;
+    }
+    std::vector<std::unordered_map<std::uint64_t, KripkeBuilder::RowId>> rowOf(s.numAgents());
+    std::vector<std::uint32_t> successors;
     for (std::size_t k = 0; k < pairs.size(); ++k) {
         const auto [w, e] = pairs[k];
         const WorldId from(static_cast<std::uint32_t>(k));
         for (std::uint32_t i = 0; i < s.numAgents(); ++i) {
-            const Relation& q = action.relation(type[i]);
-            s.relation(AgentId(i)).successors(w).forEach([&](std::size_t v) {
-                q.successors(e).forEach([&](std::size_t f) {
-                    if (pre[f].test(v))
-                        model.addEdge(AgentId(i), from,
-                                      addPair(static_cast<std::uint32_t>(v),
-                                              static_cast<std::uint32_t>(f)));
+            const std::uint64_t key = std::uint64_t{rowClass[i][w]} * m + e;
+            auto it = rowOf[i].find(key);
+            if (it == rowOf[i].end()) {
+                const Relation& q = action.relation(type[i]);
+                successors.clear();
+                s.relation(AgentId(i)).successors(w).forEach([&](std::size_t v) {
+                    q.successors(e).forEach([&](std::size_t f) {
+                        if (pre[f].test(v))
+                            successors.push_back(addPair(static_cast<std::uint32_t>(v),
+                                                         static_cast<std::uint32_t>(f))
+                                                     .value());
+                    });
                 });
-            });
+                const KripkeBuilder::RowId row =
+                    successors.empty() ? KripkeBuilder::kNoRow
+                                       : model.addRow(AgentId(i), successors);
+                it = rowOf[i].emplace(key, row).first;
+            }
+            if (it->second != KripkeBuilder::kNoRow)
+                model.setRow(AgentId(i), from, it->second);
         }
     }
     return canonicalize(model, labels);

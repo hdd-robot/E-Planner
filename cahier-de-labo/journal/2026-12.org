@@ -490,3 +490,33 @@ Tests : le listing 5 tel quel (environ 85 x 2^23 mondes) s'arrête par la
 mémoire, par le temps (20 ms), par un jeton levé avant le départ et par un
 jeton levé depuis un autre thread ; l'exemple 19 s'arrête pendant les
 actions avec la moitié de la mémoire qu'il lui faut.
+
+** Jalon 4, étape 6 : mesures (2026-12-06)
+
+Première campagne du cahier : =campagnes/2026-12-06_grounding-ipc=, par un
+programme de mesure qui vit avec le code (=bench/ground_stats.cpp=, option
+=EPLANNER_BUILD_BENCH=), la commande n'existant qu'au jalon 6.
+
+Ce qu'elle a montré :
+- toutes les relations de s0 sont des équivalences, dans les 94 instances
+  groundées ;
+- aucune action applicable dans s0 n'a de type d'observabilité ambigu
+  (décision 13.2) ;
+- la forme canonique de s0 de gos-13-all prenait 30 s et 5,4 Go. La cause
+  n'était pas la matrice de bits des états mais le builder, qui rangeait
+  une arête par paire de mondes (436 millions), et la canonicalisation,
+  qui les relisait à chaque tour. Les mondes d'une même classe ayant les
+  mêmes successeurs, ils partagent maintenant une ligne (décision 13.12) ;
+  la mise à jour par produit en profite aussi. Résultat : 0,25 s, la
+  campagne entière en 241 Mo au lieu de 5,4 Go, et des CSV identiques
+  hors temps entre =avant/= et =apres/=.
+
+Erreur de ma part au premier passage : les 10 instances cloud échouaient
+dans le programme de mesure (=analysis.unknown-action-type=), parce que le
+domaine utilise sa bibliothèque sans la citer et que je ne la donnais pas.
+Corrigé avant les deux passages conservés ; le CSV fautif a été écrasé,
+d'où la mesure =avant/= refaite sur le code du commit 5885121.
+
+Restent pour le jalon 8 : la mémoire d'un état dense (109 Mo pour s0 de
+gos-13-all, question 14.1) et l'énumération des mondes de cn-5-20 (2,2 s,
+105 atomes). Le jalon 4 est terminé.

@@ -221,3 +221,68 @@ TEST_CASE("a state needs a designated world", "[del][canon]") {
     b.addWorld(labels.intern(Bitset(1)));
     REQUIRE_THROWS_AS(canonicalize(b, labels), eplanner::core::InternalError);
 }
+
+TEST_CASE("canonicalize: shared rows give the same state as edges", "[del][canonical]") {
+    // Decision 13.12. Each world takes its successors either as edges or as
+    // a row shared with every world that has the same successors (with
+    // duplicates and an explicit empty row thrown in), and the state must
+    // not change.
+    std::mt19937 rng(1213);
+    std::bernoulli_distribution coin(0.5);
+    for (int round = 0; round < 300; ++round) {
+        const Model m = randomModel(rng, 7);
+        LabelTable labels(kAtoms);
+        const State expected = build(m, labels);
+
+        KripkeBuilder b(kAgents);
+        for (const Bitset& v : m.valuations)
+            b.addWorld(labels.intern(v));
+        for (std::size_t i = 0; i < kAgents; ++i) {
+            const AgentId agent(static_cast<std::uint32_t>(i));
+            std::vector<std::vector<std::uint32_t>> succ(m.size());
+            for (auto [w, v] : m.edges[i])
+                succ[static_cast<std::size_t>(w)].push_back(static_cast<std::uint32_t>(v));
+            std::vector<std::pair<std::vector<std::uint32_t>, KripkeBuilder::RowId>> shared;
+            for (std::size_t w = 0; w < m.size(); ++w) {
+                const WorldId world(static_cast<std::uint32_t>(w));
+                if (coin(rng)) {
+                    for (std::uint32_t v : succ[w])
+                        b.addEdge(agent, world, WorldId(v));
+                    continue;
+                }
+                auto it = std::find_if(shared.begin(), shared.end(),
+                                       [&](const auto& s) { return s.first == succ[w]; });
+                if (it == shared.end()) {
+                    std::vector<std::uint32_t> row = succ[w];
+                    if (!row.empty())
+                        row.push_back(row.front()); // a duplicate
+                    shared.emplace_back(succ[w], b.addRow(agent, std::move(row)));
+                    it = shared.end() - 1;
+                }
+                b.setRow(agent, world, it->second);
+            }
+        }
+        for (int d : m.designated)
+            b.designate(WorldId(static_cast<std::uint32_t>(d)));
+        REQUIRE(canonicalize(b, labels) == expected);
+    }
+}
+
+TEST_CASE("KripkeBuilder: addEdge copies a shared row", "[del][canonical]") {
+    LabelTable labels(1);
+    KripkeBuilder b(1);
+    const WorldId w0 = b.addWorld(labels.intern(Bitset(1)));
+    const WorldId w1 = b.addWorld(labels.intern(Bitset(1)));
+    const AgentId a(0);
+    const KripkeBuilder::RowId r = b.addRow(a, {0});
+    b.setRow(a, w0, r);
+    b.setRow(a, w1, r);
+    b.addEdge(a, w1, w1);
+    REQUIRE(b.successors(a, w0) == std::vector<std::uint32_t>{0});
+    REQUIRE(b.successors(a, w1) == std::vector<std::uint32_t>{0, 1});
+    REQUIRE(b.rowOf(a, w0) == r);
+    // The last user of a row writes to it in place.
+    b.addEdge(a, w0, w1);
+    REQUIRE(b.rowOf(a, w0) == r);
+    REQUIRE(b.successors(a, w0) == std::vector<std::uint32_t>{0, 1});
+}
