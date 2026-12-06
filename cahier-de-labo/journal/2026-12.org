@@ -349,3 +349,12 @@ Deux défauts corrigés :
   atomes des étiquettes ; =Bitset::set= ne vérifie pas son indice. C'est
   maintenant une =InternalError=.
 
+Lecture critique de l'architecture : aucun choix n'est à revoir. Les écarts
+venaient du texte, écrit avant le code et trop précis trop tôt (une classe
+~SpecificationLoader~ qui n'a jamais existé, une règle du guide promise dans
+chaque diagnostic). Le cahier est corrigé sur ces points, ainsi que les
+sections 6.1, 6.2, 6.3 et l'exemple de 8.1. Deux points de conception
+restent ouverts, à leur place (questions 14.3 et 14.4, jalons 6 et 7).
+Méthode pour la suite : les sections des jalons futurs restent des
+esquisses ; on ne fixe les noms et les détails qu'une fois le code écrit.
+

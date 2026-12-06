@@ -77,8 +77,10 @@ comme gAgent les utilise (section 8.2).
 - *Exactitude avant vitesse.* Une optimisation qui peut fusionner deux
   états non bisimilaires est interdite.
 - *La bibliothèque n'écrit rien sur la console et ne termine jamais le
-  processus.* Les erreurs sont des exceptions typées avec leur position dans
-  le source.
+  processus.* A l'intérieur, les erreurs des sources sont des valeurs
+  (des ~Diagnostic~ avec leur position, tous rassemblés comme par un
+  compilateur) ; la façade les rend à l'utilisateur sous forme d'exceptions
+  typées (section 8.3).
 
 * 3. Vue d'ensemble
 
@@ -117,10 +119,10 @@ connaît qu'elle ; il ignore tout d'EPDDL.
 
 | Module | Rôle | Dépend de |
 |---+---+---|
-| ~core~ | identifiants typés, tables de symboles, bitsets, erreurs, arène | rien |
-| ~del~ | formules, étiquettes, états, actions abstraites, mise à jour, vérification de modèle, canonicalisation | ~core~ |
+| ~core~ | identifiants typés, bitsets, hachage, erreurs, diagnostics | rien |
+| ~del~ | arène de formules, étiquettes, états, actions abstraites, mise à jour, vérification de modèle, canonicalisation | ~core~ |
 | ~task~ | tâche groundée (Déf. 19) | ~core~, ~del~ |
-| ~epddl~ | lexer, parseur, AST, analyse sémantique, diagnostics | ~core~ |
+| ~epddl~ | lexer, parseur, AST, chargement, tables de symboles et de types, analyse sémantique | ~core~ |
 | ~ground~ | sémantique du guide (section 5) : du modèle typé EPDDL vers ~Task~ | ~core~, ~del~, ~task~, ~epddl~ |
 | ~search~ | stockage des états, algorithmes, heuristique, contrôle | ~core~, ~del~, ~task~ |
 | ~api~ | façade publique, validation, explication, JSON des résultats | tout |
@@ -226,7 +228,9 @@ change pas la forme canonique.
 
 Ascendante : pour une formule et un état, on calcule pour chaque sous-formule
 l'ensemble des mondes où elle est vraie, sous forme de bitset, en remontant
-depuis les atomes. Coût linéaire en taille de formule fois taille du modèle.
+depuis les atomes. Coût linéaire en taille de formule fois taille du modèle
+pour les modalités simples ; ~[C. G]~ demande en plus un point fixe, d'au
+plus n tours pour n mondes.
 ~[C. G]~ se calcule sur la fermeture transitive de l'union des relations de
 G (guide 2.2.3), par un plus grand point fixe. Les sous-formules partagées
 (5.2) ne sont évaluées qu'une fois. Un état satisfait une formule si elle
@@ -247,7 +251,8 @@ sans interprétation propre.
    s satisfait obs_i(t) (Déf. 16 ; voir la décision 13.2).
 4. Construire les paires (monde, événement) accessibles depuis les paires
    désignées, dans un ordre déterministe ; une i-arête relie (w, e) à
-   (v, f) si w R_i v et e Q_{type(i)} f.
+   (v, f) si w R_i v, e Q_{type(i)} f et v satisfait pre(f) (une paire
+   n'existe que si la précondition de son événement est vraie).
 5. Etiquettes : p est vrai en (w, e) si post(e, p) est vrai en w.
 6. Passer le résultat à ~Canonicalizer~.
 
@@ -279,8 +284,8 @@ canonique. Les tests le vérifient sur des modèles aléatoires, contre une
 bisimulation naïve.
 
 Exactitude : à chaque tour, les couleurs sont des *rangs obtenus en triant
-les signatures* (couleur, étiquette, ensembles de couleurs des successeurs
-par agent), jamais des valeurs de hachage : une collision fusionnerait deux
+les signatures* (couleur du tour précédent, ensembles de couleurs des
+successeurs par agent ; l'étiquette entre par la couleur initiale), jamais des valeurs de hachage : une collision fusionnerait deux
 classes différentes. Les étiquettes y sont comparées par leur *contenu*
 (la valuation), jamais par leur ~LabelId~, qui dépend de l'ordre de
 création dans un stockage : la forme canonique d'un état est ainsi la même
@@ -467,8 +472,12 @@ Boucle type d'un agent qui agit, perçoit et replanifie :
 State s = task.initialState();
 std::vector<ActionId> plan = task.solve(s, options).plan;
 while (!task.satisfiesGoal(s)) {
-    if (!task.validatePlan(s, plan).valid)
-        plan = task.solve(s, options).plan;
+    if (!task.validatePlan(s, plan).valid) {
+        SearchResult r = task.solve(s, options);
+        if (r.status != Status::Solved)
+            break;                              // insoluble, limite : à l'hôte de décider
+        plan = r.plan;
+    }
     ActionId a = plan.front();
     EventId  e = executer_et_percevoir(a);     // chez l'appelant
     s = task.progress(s, a, e, moi);
@@ -579,8 +588,9 @@ puits de traces fourni par l'appelant.
   incompatible, type d'observabilité ambigu), ~UsageError~ (~State~ d'une
   autre tâche, identifiant inconnu) et ~InternalError~.
 - Chaque erreur porte un *code stable* (documenté, testé, jamais réutilisé
-  pour autre chose), un message, la règle du guide en cause s'il y en a
-  une, et fichier, ligne et colonne si elle vient d'un source.
+  pour autre chose), un message, et fichier, ligne et colonne si elle
+  vient d'un source. La règle du guide en cause se retrouve par le code :
+  la documentation des codes donne, pour chacun, la section du guide.
 - Les erreurs des sources sont *toutes* rapportées, comme un compilateur :
   ~ParseError~ et ~AnalysisError~ portent la liste complète des
   ~Diagnostic~ trouvés, pas seulement le premier (le parseur se resynchronise
@@ -836,8 +846,9 @@ Une tâche comprend un problème, un domaine et zéro, une ou plusieurs
 bibliothèques de types d'action (T = (Prob, Dom, Libs), guide 5). Le type
 ~basic~ est toujours disponible (section 10).
 
-~SpecificationLoader~ (module ~epddl~) produit une
-~Specification { problem, domain, libraries }~ selon ces règles :
+Les fonctions ~loadFiles~ et ~loadSources~ (module ~epddl~, ~Loader.hpp~)
+produisent une ~Specification { problem, domain, libraries, requirements }~
+selon ces règles :
 
 1. La nature de chaque source est lue dans son en-tête
    (~problem~, ~domain~ ou ~action-type-library~), pas dans sa position :
@@ -925,7 +936,8 @@ non groundée. Elle vérifie tout ce que le guide impose avant le grounding :
   que le nom est nouveau, et une seule fonction donne la déclaration d'un
   type d'action (~basic~ ou celui d'une bibliothèque).
 
-Chaque erreur donne fichier, ligne, colonne et la règle du guide violée.
+Chaque erreur donne fichier, ligne, colonne et un code stable, qui renvoie
+à la règle du guide violée (8.3).
 
 * 11. Grounding : sémantique (guide, section 5)
 
@@ -1058,6 +1070,17 @@ l'inverse le ferait.
    des relations sur les 100 instances.
 2. *Décomposition du but.* Garder exactement celle de DEPTH pour la
    reproduction, puis l'étudier comme sujet de recherche.
+3. *Etiquettes des états de l'API* (jalons 6 et 7). Dans une recherche, un
+   état porte des ~LabelId~ d'une table propre à la recherche (5.6) ; un
+   ~State~ de l'API doit être autonome et partageable entre threads, alors
+   qu'~apply~ crée de nouvelles valuations. A choisir : chaque ~State~
+   porte ses valuations, ou une table d'étiquettes par tâche, en ajout
+   seulement et sûre entre threads. Critères : coût de ~apply~ en boucle
+   par un chercheur, mémoire, et identité de la forme canonique (elle ne
+   doit pas changer).
+4. *Formules créées après le chargement* (jalon 7). ~formula()~ (section
+   8) suppose une petite arène adossée à celle de la tâche ; aujourd'hui
+   ~ModelChecker~ n'en connaît qu'une. A décider avec la question 3.
 
 * 15. Jalons
 
