@@ -120,7 +120,7 @@ void Loader::requirements(const std::vector<Name>& keys, RequirementSet& into) {
         if (auto r = requirementOf(key.text))
             into.add(*r);
         else
-            error(key.location, "analysis.unknown-requirement",
+            error(key.location, "load.unknown-requirement",
                   "unknown requirement '" + key.text + "' (guide 4.6)");
     }
 }
@@ -168,7 +168,7 @@ LoadResult Loader::finish() {
                 continue;
             }
             used[index] = true;
-            ordered.push_back(libraries_[index]);
+            ordered.push_back(std::move(libraries_[index])); // each index is used once
         }
         for (std::size_t k = 0; k < libraries_.size(); ++k) {
             if (used[k])
@@ -176,7 +176,7 @@ LoadResult Loader::finish() {
             warning(libraries_[k].location, "load.uncited-library",
                     "library '" + libraries_[k].name.text + "' is not cited by domain '" +
                         domain_->name.text + "' (guide 4.5); it is used because it was given");
-            ordered.push_back(libraries_[k]);
+            ordered.push_back(std::move(libraries_[k]));
         }
     }
 

@@ -82,7 +82,10 @@ TEST_CASE("without requirements, :pal is assumed", "[epddl][loader]") {
 TEST_CASE("loading errors", "[epddl][loader][errors]") {
     REQUIRE(codes(loadSources({{"d", kDomain}, {"l1", kLib1}, {"l2", kLib2}})) ==
             std::vector<std::string>{"load.no-problem"});
-    REQUIRE(codes(loadSources({{"p", kProblem}})) == std::vector<std::string>{"load.no-domain"});
+    const LoadResult noDomain = loadSources({{"p", kProblem}});
+    REQUIRE(codes(noDomain) == std::vector<std::string>{"load.no-domain"});
+    // About no source in particular: no position in the message.
+    REQUIRE(noDomain.diagnostics[0].toString() == "error: no domain among the sources [load.no-domain]");
     REQUIRE(codes(loadSources({{"p", kProblem}, {"q", kProblem}, {"d", "(define (domain d))"}})) ==
             std::vector<std::string>{"load.several-problems"});
     REQUIRE(codes(loadSources({{"p", kProblem}, {"d", "(define (domain e))"}})) ==
@@ -94,7 +97,7 @@ TEST_CASE("loading errors", "[epddl][loader][errors]") {
             std::vector<std::string>{"load.duplicate-library"});
     REQUIRE(codes(loadSources({{"p", "(define (problem p) (:domain d) (:requirements :strips))"},
                                {"d", "(define (domain d))"}})) ==
-            std::vector<std::string>{"analysis.unknown-requirement"});
+            std::vector<std::string>{"load.unknown-requirement"});
 }
 
 TEST_CASE("a library given but not cited is used, with a warning", "[epddl][loader]") {

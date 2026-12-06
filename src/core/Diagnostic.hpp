@@ -33,7 +33,8 @@ struct Diagnostic {
     std::string message;
     SourceLocation location;
 
-    /// "file:line:column: error: message [code]".
+    /// "file:line:column: error: message [code]"; "error: message [code]"
+    /// for a diagnostic about no source in particular.
     std::string toString() const;
 };
 
@@ -50,8 +51,9 @@ inline std::string SourceLocation::toString() const {
 }
 
 inline std::string Diagnostic::toString() const {
-    return location.toString() + (severity == Severity::Error ? ": error: " : ": warning: ") +
-           message + " [" + code + "]";
+    const std::string kind = severity == Severity::Error ? "error: " : "warning: ";
+    const std::string where = location.file || location.known() ? location.toString() + ": " : "";
+    return where + kind + message + " [" + code + "]";
 }
 
 inline bool hasErrors(const Diagnostics& diagnostics) noexcept {

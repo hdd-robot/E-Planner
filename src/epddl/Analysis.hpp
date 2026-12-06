@@ -19,9 +19,7 @@ struct Analysis {
 
     /// The declaration of an action type (of a library, or "basic").
     const ActionType& actionType(const ActionTypeSymbol& symbol) const {
-        return symbol.library == ActionTypeSymbol::kBuiltin
-                   ? symbols.basic
-                   : specification.libraries[symbol.library].actionTypes[symbol.decl];
+        return symbols.declaration(symbol, specification.libraries);
     }
 };
 

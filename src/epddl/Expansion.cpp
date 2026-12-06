@@ -37,7 +37,7 @@ std::vector<std::string> Expander::valuesOf(const CompositeType& type) const {
         out.insert(out.end(), worlds_.begin(), worlds_.end());
     if (types.compatible(makeType(TypeTable::kEvent), type))
         out.insert(out.end(), events_.begin(), events_.end());
-    for (const Entity& e : symbols_.entities)
+    for (const Entity& e : symbols_.entities())
         if (types.compatible(makeType(e.type), type))
             out.push_back(e.name);
     return out;

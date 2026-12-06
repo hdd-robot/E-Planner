@@ -96,6 +96,8 @@ TEST_CASE("an unreadable file", "[epddl][parser][errors]") {
     ParseResult r = parseFile("/nonexistent/e-planner/file.epddl");
     REQUIRE(codes(r) == std::vector<std::string>{"load.unreadable"});
     REQUIRE(*r.diagnostics[0].location.file == "/nonexistent/e-planner/file.epddl");
+    // A directory is not a source either.
+    REQUIRE(codes(parseFile(EPLANNER_SOURCE_DIR)) == std::vector<std::string>{"load.unreadable"});
 }
 
 TEST_CASE("an empty source", "[epddl][parser][errors]") {

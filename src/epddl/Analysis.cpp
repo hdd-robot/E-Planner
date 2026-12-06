@@ -9,7 +9,6 @@
 #include "epddl/Rules.hpp"
 
 #include <algorithm>
-#include <memory>
 #include <utility>
 
 namespace eplanner::epddl {
@@ -35,33 +34,11 @@ bool contains(const std::vector<Name>& names, const std::string& text) {
     return std::any_of(names.begin(), names.end(), [&](const Name& n) { return n.text == text; });
 }
 
-/// The built-in action type of guide 4.5: one public event with trivial
-/// postconditions.
-ActionType makeBasic() {
-    const SourceLocation loc{std::make_shared<const std::string>("<action type basic, guide 4.5>"), 0, 0};
-    const Name e{"?e", loc};
-    const Name fully{"Fully", loc};
-    ActionType basic;
-    basic.name = Name{"basic", loc};
-    basic.events = {e};
-    basic.observabilityTypes = {fully};
-    Relation relation;
-    relation.owner = fully;
-    relation.pairs.element.push_back(Pair{e, e, loc});
-    relation.pairs.location = loc;
-    basic.relations = {relation};
-    basic.designated = {e};
-    basic.conditions = {EventConditions{e, {EventCondition::TrivialPostconditions}, loc}};
-    basic.location = loc;
-    return basic;
-}
-
 class Analyzer {
 public:
     explicit Analyzer(const Specification& spec) : spec_(spec) {}
 
     void run() {
-        symbols.basic = makeBasic();
         declareTypes();
         declareEntities();
         declarePredicates();
@@ -238,9 +215,7 @@ private:
     void checkProblem();
 
     const ActionType& declOf(const ActionTypeSymbol& symbol) const {
-        return symbol.library == ActionTypeSymbol::kBuiltin
-                   ? symbols.basic
-                   : spec_.libraries[symbol.library].actionTypes[symbol.decl];
+        return symbols.declaration(symbol, spec_.libraries);
     }
 
     const Specification& spec_;
@@ -315,9 +290,8 @@ void Analyzer::declareTypes() {
 
 void Analyzer::declareEntity(const Name& name, Entity::Kind kind, TypeId type, bool constant,
                              std::size_t groupDecl) {
-    auto it = symbols.entityIndex.find(name.text);
-    if (it != symbols.entityIndex.end()) {
-        const Entity& first = symbols.entities[it->second];
+    if (const Entity* found = symbols.entity(name.text)) {
+        const Entity& first = *found;
         // Multiple declarations are merged (guide 5.1), if they agree.
         if (first.kind == kind && first.type == type && kind != Entity::Kind::AgentGroup)
             return;
@@ -326,8 +300,7 @@ void Analyzer::declareEntity(const Name& name, Entity::Kind kind, TypeId type, b
                   types().name(first.type) + "' (" + first.location.toString() + ")");
         return;
     }
-    symbols.entityIndex.emplace(name.text, symbols.entities.size());
-    symbols.entities.push_back(Entity{name.text, kind, type, constant, name.location, groupDecl});
+    symbols.add(Entity{name.text, kind, type, constant, name.location, groupDecl});
 }
 
 void Analyzer::declareEntities() {
@@ -381,7 +354,7 @@ void Analyzer::declareEntities() {
         }
         declareEntity(g.name, Entity::Kind::AgentGroup, *type, false, k);
     }
-    const bool anyAgent = std::any_of(symbols.entities.begin(), symbols.entities.end(),
+    const bool anyAgent = std::any_of(symbols.entities().begin(), symbols.entities().end(),
                                       [](const Entity& e) { return e.kind == Entity::Kind::Agent; });
     if (!anyAgent)
         error(spec_.problem.name.location, "analysis.no-agent",
@@ -403,9 +376,8 @@ void Analyzer::declarePredicates() {
                 }
             }
         }
-        auto it = symbols.predicateIndex.find(decl.name.text);
-        if (it != symbols.predicateIndex.end()) {
-            const PredicateSymbol& first = symbols.predicates[it->second];
+        if (const PredicateSymbol* found = symbols.predicate(decl.name.text)) {
+            const PredicateSymbol& first = *found;
             const bool same =
                 first.fact == decl.fact && first.parameters.size() == params.size() &&
                 std::equal(params.begin(), params.end(), first.parameters.begin(),
@@ -416,9 +388,7 @@ void Analyzer::declarePredicates() {
                           first.location.toString());
             continue;
         }
-        symbols.predicateIndex.emplace(decl.name.text, symbols.predicates.size());
-        symbols.predicates.push_back(
-            PredicateSymbol{decl.name.text, decl.fact, std::move(params), decl.name.location});
+        symbols.add(PredicateSymbol{decl.name.text, decl.fact, std::move(params), decl.name.location});
     }
 }
 
@@ -432,15 +402,13 @@ void Analyzer::declareEvents() {
                       spec_.domain.events[first->decl].name.location.toString() + ")");
             continue;
         }
-        symbols.eventIndex.emplace(decl.name.text, symbols.events.size());
-        symbols.events.push_back(EventSymbol{decl.name.text, std::move(params), k});
+        symbols.add(EventSymbol{decl.name.text, std::move(params), k});
     }
 }
 
 void Analyzer::declareActionTypes() {
     const auto add = [&](const std::string& name, std::size_t library, std::size_t decl) {
-        symbols.actionTypeIndex.emplace(name, symbols.actionTypes.size());
-        symbols.actionTypes.push_back(ActionTypeSymbol{name, library, decl});
+        symbols.add(ActionTypeSymbol{name, library, decl});
     };
     // basic can always be used: grammar of guide 4.5.3 and listing 12. Section
     // 5.3 has it only without libraries, but its own listing 12 uses it with
@@ -574,7 +542,7 @@ void Analyzer::checkActionType(const ActionType& at) {
 // -- Domain bodies (guide 4.5.2, 4.5.3) ------------------------------------------
 
 void Analyzer::checkEvents() {
-    for (const EventSymbol& symbol : symbols.events) {
+    for (const EventSymbol& symbol : symbols.events()) {
         const EventDecl& decl = spec_.domain.events[symbol.decl];
         ScopeGuard guard(*this);
         scope_.insert(scope_.end(), symbol.parameters.begin(), symbol.parameters.end());
@@ -661,9 +629,8 @@ void Analyzer::checkActions() {
             });
         }
         if (typeSymbol) {
-            symbols.actionIndex.emplace(a.name.text, symbols.actions.size());
-            symbols.actions.push_back(ActionSymbol{a.name.text, std::move(params), k,
-                                                   symbols.actionTypeIndex.at(typeSymbol->name)});
+            symbols.add(ActionSymbol{a.name.text, std::move(params), k,
+                                     symbols.actionTypeIndex(typeSymbol->name)});
         }
     }
 }

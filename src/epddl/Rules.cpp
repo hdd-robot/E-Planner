@@ -130,14 +130,17 @@ private:
 
     // -- Types and lists -----------------------------------------------------
 
-    void checkType(const Type& type) {
-        if (type.either) {
-            need(Requirement::Typing, type.location, "a composite type");
-            return;
-        }
-        auto t = symbols_.types.find(type.primitives.front().text);
+    /// Only reserved types without :typing (guide 4.2.2).
+    void checkTypeName(const Name& name) {
+        auto t = symbols_.types.find(name.text);
         if (t && t->value() > TypeTable::kObsType.value())
-            need(Requirement::Typing, type.location, "type '" + type.primitives.front().text + "'");
+            need(Requirement::Typing, name.location, "type '" + name.text + "'");
+    }
+    void checkType(const Type& type) {
+        if (type.either)
+            need(Requirement::Typing, type.location, "a composite type");
+        else
+            checkTypeName(type.primitives.front());
     }
     void checkTypedList(const TypedList& list) {
         for (const TypedGroup& g : list)
@@ -260,9 +263,7 @@ private:
     void checkLibraries() {
         for (const Library& library : spec_.libraries) {
             for (const ActionType& at : library.actionTypes) {
-                if (at.designated.size() > 1)
-                    need(Requirement::MultiPointedModels, at.designated[1].location,
-                         "several designated events");
+                checkDesignated(at.designated, "event");
                 if (!at.conditions.empty())
                     need(Requirement::EventsConditions, at.conditions.front().location,
                          "event conditions");
@@ -386,10 +387,8 @@ private:
     void checkAction(const ActionDecl& a) {
         checkParams(a.parameters);
         const ActionSymbol* symbol = symbols_.action(a.name.text);
-        const ActionTypeSymbol& typeSymbol = symbols_.actionTypes[symbol->actionType];
-        const ActionType& type = typeSymbol.library == ActionTypeSymbol::kBuiltin
-                                     ? symbols_.basic
-                                     : spec_.libraries[typeSymbol.library].actionTypes[typeSymbol.decl];
+        const ActionTypeSymbol& typeSymbol = symbols_.actionTypes()[symbol->actionType];
+        const ActionType& type = symbols_.declaration(typeSymbol, spec_.libraries);
         if (typeSymbol.library != ActionTypeSymbol::kBuiltin)
             need(Requirement::PartialObservability, a.actionType.location,
                  "action type '" + a.actionType.text + "'");
@@ -452,7 +451,69 @@ private:
                           "' has no default observability condition (guide 4.5.3, rule 3)");
     }
 
+    /// Designated worlds or events: no duplicate, and more than one needs
+    /// :multi-pointed-models (guide 4.3.2, 4.4).
+    void checkDesignated(const std::vector<Name>& designated, const std::string& what) {
+        std::vector<const Name*> distinct;
+        for (const Name& d : designated) {
+            const auto same = std::find_if(distinct.begin(), distinct.end(),
+                                           [&](const Name* n) { return n->text == d.text; });
+            if (same != distinct.end()) {
+                error(d.location, "analysis.duplicate-designated",
+                      what + " '" + d.text + "' designated twice");
+                continue;
+            }
+            distinct.push_back(&d);
+        }
+        if (distinct.size() > 1)
+            need(Requirement::MultiPointedModels, distinct[1]->location, "several designated " + what + "s");
+    }
+
     // -- Problem (guide 4.3, 5.2) --------------------------------------------
+
+    /// An agent group cannot contain itself, directly or through other
+    /// groups: its expansion would not end. Groups named in a group are the
+    /// edges; one error per cycle, at the first group declared on it.
+    void checkGroupCycles() {
+        const std::vector<AgentGroupDecl>& groups = spec_.problem.agentGroups;
+        std::vector<std::vector<std::size_t>> edges(groups.size());
+        for (std::size_t k = 0; k < groups.size(); ++k)
+            forEachElement(groups[k].agents, [&](const TermTuple& tuple) {
+                for (const Term& t : tuple.terms) {
+                    const Entity* e = symbols_.entity(t.text);
+                    if (!t.isVariable() && e && e->kind == Entity::Kind::AgentGroup)
+                        edges[k].push_back(e->groupDecl);
+                }
+            });
+        for (std::vector<std::size_t>& e : edges) {
+            std::sort(e.begin(), e.end());
+            e.erase(std::unique(e.begin(), e.end()), e.end());
+        }
+        // Depth-first search: 0 not seen, 1 on the path, 2 done. A cycle is
+        // reported at the first group declared on it.
+        std::vector<int> state(groups.size(), 0);
+        std::vector<std::size_t> path;
+        const auto visit = [&](const auto& self, std::size_t g) -> void {
+            state[g] = 1;
+            path.push_back(g);
+            for (std::size_t h : edges[g]) {
+                if (state[h] == 1) {
+                    const auto from = std::find(path.begin(), path.end(), h);
+                    const std::size_t first = *std::min_element(from, path.end());
+                    error(groups[first].name.location, "analysis.group-cycle",
+                          "agent group '" + groups[first].name.text +
+                              "' contains itself, directly or through other groups");
+                } else if (state[h] == 0) {
+                    self(self, h);
+                }
+            }
+            path.pop_back();
+            state[g] = 2;
+        };
+        for (std::size_t k = 0; k < groups.size(); ++k)
+            if (state[k] == 0)
+                visit(visit, k);
+    }
 
     void checkProblem() {
         const Problem& p = spec_.problem;
@@ -462,8 +523,11 @@ private:
             checkTypedList(list);
         for (const AgentGroupDecl& g : p.agentGroups) {
             need(Requirement::AgentGroups, g.name.location, "an agent group");
+            if (g.type)
+                checkTypeName(*g.type);
             checkList(g.agents, [](const TermTuple&) {});
         }
+        checkGroupCycles();
         if (p.inits.size() != 1)
             error(p.inits.empty() ? p.name.location : p.inits[1].location, "analysis.init-count",
                   "a problem has exactly one :init (guide 4.3)");
@@ -490,8 +554,7 @@ private:
     }
 
     void checkState(const ExplicitState& s) {
-        if (s.designated.size() > 1)
-            need(Requirement::MultiPointedModels, s.designated[1].location, "several designated worlds");
+        checkDesignated(s.designated, "world");
         std::vector<std::string> worlds;
         for (const Name& w : s.worlds)
             worlds.push_back(w.text);
@@ -531,7 +594,7 @@ private:
         }
         // Frames (guide 4.1, 4.6).
         if (!has(Requirement::GeneralFrames)) {
-            for (const Entity& agent : symbols_.entities)
+            for (const Entity& agent : symbols_.entities())
                 if (agent.kind == Entity::Kind::Agent)
                     checkFrame(agent.name, edges[agent.name], worlds,
                                relations.count(agent.name) ? relations[agent.name]->owner.location
@@ -593,6 +656,16 @@ private:
         }
     }
 
+    /// The conditions of the quantifiers of a formula whose context has no
+    /// requirement of its own (finitary S5-theories) are still list
+    /// formulas.
+    void checkQuantifiers(const Formula& f) {
+        if (f.kind == Formula::Kind::Forall || f.kind == Formula::Kind::Exists)
+            checkParams(f.params.front());
+        for (const Formula& c : f.children)
+            checkQuantifiers(c);
+    }
+
     void checkTheory(const List<Formula>& theory, const SourceLocation& where) {
         need(Requirement::FinitaryS5Theories, where, "a finitary S5-theory");
         const auto isCAll = [](const Formula& f) {
@@ -612,6 +685,7 @@ private:
                     ok = (plainBox || kw) && predicateFormula(inner.children.front());
                 }
             }
+            checkQuantifiers(f);
             if (!ok)
                 error(f.location, "analysis.finitary-s5-formula",
                       "not a formula of a finitary S5-theory: phi, ([C. All] phi), "

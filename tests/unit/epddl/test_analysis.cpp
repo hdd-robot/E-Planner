@@ -144,10 +144,10 @@ TEST_CASE("multiple declarations are merged (guide 5.1)", "[epddl][analysis]") {
     INFO(messages(r.diagnostics));
     REQUIRE(r.analysis.has_value());
     const SymbolTable& s = r.analysis->symbols;
-    REQUIRE(s.entities.size() == 5);
+    REQUIRE(s.entities().size() == 5);
     REQUIRE(s.entity("b2")->kind == Entity::Kind::Object);
     REQUIRE(s.entity("A")->kind == Entity::Kind::Agent);
-    REQUIRE(s.predicates.size() == 2);
+    REQUIRE(s.predicates().size() == 2);
 }
 
 TEST_CASE("default types of guide 4.3.1 and 4.5.1", "[epddl][analysis]") {
@@ -342,11 +342,11 @@ TEST_CASE("the epistemic blocks world of the guide passes the analysis", "[epddl
         REQUIRE(r.diagnostics.empty());
         const SymbolTable& s = r.analysis->symbols;
         // Example 15 of the guide.
-        REQUIRE(s.entities.size() >= 10);
+        REQUIRE(s.entities().size() >= 10);
         REQUIRE(s.types.isSubtype(*s.types.find("block"), TypeTable::kObject));
         // tell uses basic, peek a type of my-library (listing 12).
-        REQUIRE(s.actionTypes[s.action("tell")->actionType].library == ActionTypeSymbol::kBuiltin);
-        REQUIRE(r.analysis->actionType(s.actionTypes[s.action("peek")->actionType]).name.text ==
+        REQUIRE(s.actionTypes()[s.action("tell")->actionType].library == ActionTypeSymbol::kBuiltin);
+        REQUIRE(r.analysis->actionType(s.actionTypes()[s.action("peek")->actionType]).name.text ==
                 "semi-private-sensing");
     }
 }
@@ -426,9 +426,13 @@ TEST_CASE("requirements of declarations", "[epddl][analysis][rules]") {
             Codes{":conditional-effects"});
     REQUIRE(missing(rules(":facts", "(:event e :effects ())", "")).empty());
     REQUIRE(missing(rules(":facts", "", "(:agent-groups (G (A)))")) == Codes{":agent-groups"});
-    REQUIRE(missing(rules(":facts", "", "(:init :worlds (w) :relations (A (w w) B (w w)) "
-                                       ":labels () :designated (w w))")) ==
+    const std::string twoWorlds =
+        "(:init :worlds (w v) :relations (A (:and (w w) (v v)) B (:and (w w) (v v))) :labels () ";
+    REQUIRE(missing(rules(":facts :lists", "", twoWorlds + ":designated (w v))")) ==
             Codes{":multi-pointed-models"});
+    // A world designated twice is one world, and an error.
+    REQUIRE(codes(rules(":facts :lists", "", twoWorlds + ":designated (w w))")) ==
+            Codes{"analysis.duplicate-designated"});
     REQUIRE(missing(rules("", "", "(:facts-init (f o1))")) == Codes{":facts"});
     REQUIRE(missing(rules(":facts", "(:action a :parameters () :action-type (basic (e)) "
                                     ":observability-conditions (default Fully)) (:event e)",
@@ -542,4 +546,23 @@ TEST_CASE("finitary S5-theories (guide 4.3.2)", "[epddl][analysis][rules]") {
     for (const char* bad : {"([A] (p))", "([C. All] (<A> (p)))", "([C. A] (p))", "(true)",
                             "([C. All] (= o1 o2))", "([C. All] ([A] ([B] (p))))"})
         REQUIRE(codes(theory(fs5 + " :equality", bad)) == Codes{"analysis.finitary-s5-formula"});
+}
+
+TEST_CASE("agent groups cannot contain themselves", "[epddl][analysis][rules]") {
+    const auto groups = [&](const std::string& decls) {
+        return rules(":facts :agent-groups :lists", "", "(:agent-groups " + decls + ")");
+    };
+    REQUIRE(groups("(G (A)) (H (:and (G) (B)))").diagnostics.empty());
+    REQUIRE(codes(groups("(G (:and (G) (G)))")) == Codes{"analysis.group-cycle"});
+    // K leads to the cycle of H and I, but is not on it.
+    const AnalysisResult r = groups("(K (H)) (H (I)) (I (:and (H) (A)))");
+    REQUIRE(codes(r) == Codes{"analysis.group-cycle"});
+    REQUIRE(r.diagnostics[0].message.find("'H'") != std::string::npos);
+}
+
+TEST_CASE("quantifiers of a finitary S5-theory have list formulas", "[epddl][analysis][rules]") {
+    const std::string req = ":facts :lists :list-comprehensions :finitary-S5-theories ";
+    REQUIRE(rules(req, "", "(:init (:and (forall (?x | (f ?x)) (q ?x))))").diagnostics.empty());
+    REQUIRE(codes(rules(req, "", "(:init (:and (forall (?x | (q ?x)) (q ?x))))")) ==
+            Codes{"analysis.list-formula-fact"});
 }

@@ -912,8 +912,14 @@ non groundée. Elle vérifie tout ce que le guide impose avant le grounding :
   disjunctive-req (EBNF ; le texte de 4.2.1 dit negative-req, qui
   l'implique). Un effet négatif ne demande rien (~<literal>~ n'est pas
   annoté, et le listing 11 en a un sans exigence).
+- Un groupe d'agents ne se contient pas, ni directement ni par d'autres
+  groupes (son expansion ne finirait pas) ; un monde ou un événement n'est
+  pas désigné deux fois.
 - Ordre : noms et types d'abord ; les règles seulement s'il n'y a pas
   d'erreur, pour éviter les cascades.
+- ~SymbolTable~ garde ses tableaux et ses index privés : un ajout vérifie
+  que le nom est nouveau, et une seule fonction donne la déclaration d'un
+  type d'action (~basic~ ou celui d'une bibliothèque).
 
 Chaque erreur donne fichier, ligne, colonne et la règle du guide violée.
 
@@ -982,6 +988,11 @@ contiendra) ; une action qui n'a plus d'événement désigné est écartée.
   ~Oblivious~ retrouve son état d'avant.
 - Concurrence : plusieurs ~solve~ simultanés sur la même tâche, sous TSan.
 - Erreurs : chaque code d'erreur a au moins un test qui le déclenche.
+- Robustesse du chargement et de l'analyse (~tests/fuzz~, option
+  ~EPLANNER_BUILD_FUZZ~) : les instances de l'IPC, abîmées au hasard,
+  doivent donner des diagnostics, jamais une exception, un plantage ou un
+  rapport de sanitizer. 500 cas dans la CI sous ASan et TSan ; des séries
+  longues à la main (~e-planner-fuzz-epddl DIR CAS GRAINE~).
 - Instrumentation : mêmes plans et mêmes compteurs de contrôle avec et sans
   mesures ni traces, à l'exécution comme à la compilation (la CI construit
   les deux variantes) ; surcoût des mesures mesuré et publié.

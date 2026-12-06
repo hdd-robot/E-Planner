@@ -17,6 +17,7 @@ include(GenerateExportHeader)
 option(EPLANNER_BUILD_TESTS "Build the test suite (requires Catch2 v3)" ON)
 option(BUILD_SHARED_LIBS "Build libeplanner as a shared library (default: static)" OFF)
 option(EPLANNER_WERROR "Treat compiler warnings as errors" OFF)
+option(EPLANNER_BUILD_FUZZ "Build the robustness test of the EPDDL front end" OFF)
 # Instrumentation (architecture, section 8.5). When OFF, the corresponding
 # code is not compiled at all.
 option(EPLANNER_STATS "Compile detailed statistics and sub-phase timing" ON)
@@ -94,6 +95,7 @@ add_library(eplanner_internal OBJECT
     src/epddl/Parser.cpp
     src/epddl/Requirements.cpp
     src/epddl/Rules.cpp
+    src/epddl/Symbols.cpp
     src/epddl/Types.cpp
     ${BISON_EpddlParser_OUTPUTS}
     ${FLEX_EpddlLexer_OUTPUTS}
@@ -246,6 +248,20 @@ if(EPLANNER_BUILD_TESTS)
     add_test(NAME cli.no-argument COMMAND e-planner)
     add_test(NAME cli.unknown-command COMMAND e-planner frobnicate)
     set_tests_properties(cli.no-argument cli.unknown-command PROPERTIES WILL_FAIL TRUE)
+
+    # Robustness of the EPDDL front end: a short run in the test suite; long
+    # runs by hand (architecture, section 12).
+    if(EPLANNER_BUILD_FUZZ)
+        add_executable(e-planner-fuzz-epddl tests/fuzz/fuzz_epddl.cpp)
+        target_compile_options(e-planner-fuzz-epddl PRIVATE ${EPLANNER_WARNINGS})
+        target_link_libraries(e-planner-fuzz-epddl PRIVATE eplanner_internal eplanner)
+        if(_launcher)
+            set_target_properties(e-planner-fuzz-epddl PROPERTIES
+                CROSSCOMPILING_EMULATOR "${_launcher}")
+        endif()
+        add_test(NAME fuzz.epddl COMMAND e-planner-fuzz-epddl
+                 ${CMAKE_CURRENT_SOURCE_DIR}/examples/e-ipc26 500 1)
+    endif()
 
     # A shared library exports the public API only.
     if(BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux")

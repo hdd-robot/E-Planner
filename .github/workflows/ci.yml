@@ -57,7 +57,8 @@ jobs:
       - name: dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y -qq $DEPS
       - name: configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DEPLANNER_WERROR=ON -DEPLANNER_SANITIZE=${{ matrix.sanitizer }}
+        # The robustness test runs under both sanitizers.
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DEPLANNER_WERROR=ON -DEPLANNER_SANITIZE=${{ matrix.sanitizer }} -DEPLANNER_BUILD_FUZZ=ON
       - name: build
         run: cmake --build build -j"$(nproc)"
       - name: test
