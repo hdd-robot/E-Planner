@@ -21,10 +21,10 @@ class ActionGrounder {
 public:
     ActionGrounder(const epddl::Analysis& analysis, epddl::Expander& expander,
                    const AtomTable& atoms, const AgentTable& agents, Translator& translator,
-                   del::FormulaArena& arena, core::Diagnostics& warnings, std::size_t maxActions)
+                   del::FormulaArena& arena, core::Diagnostics& warnings, Budget& budget)
         : analysis_(analysis), symbols_(analysis.symbols), domain_(analysis.specification.domain),
           expander_(expander), atoms_(atoms), agents_(agents), translator_(translator),
-          arena_(arena), warnings_(warnings), maxActions_(maxActions) {}
+          arena_(arena), warnings_(warnings), budget_(budget) {}
 
     std::vector<del::AbstractAction> run() {
         for (const epddl::ActionDecl& a : domain_.actions) {
@@ -41,6 +41,22 @@ public:
     }
 
 private:
+    /// An estimate of the memory of an action, for the budget: its events
+    /// and postconditions, one relation of n^2 bits per observability type
+    /// and the observability conditions.
+    static std::size_t bytesOf(const std::string& name, const std::vector<del::Event>& events,
+                               const std::vector<std::string>& types, std::size_t conditions) {
+        std::size_t bytes = sizeof(del::AbstractAction) + name.size() +
+                            conditions * sizeof(FormulaId) +
+                            types.size() * events.size() * core::Bitset::bytesFor(events.size());
+        for (const del::Event& e : events)
+            bytes += sizeof(del::Event) + e.name.size() +
+                     e.postconditions.size() * sizeof(e.postconditions.front());
+        for (const std::string& t : types)
+            bytes += sizeof(t) + t.size();
+        return bytes;
+    }
+
     /// name_v1_..._vk, the form used by plank and the IPC (decision 13.4).
     static std::string groundName(const std::string& name, const std::vector<std::string>& args) {
         std::string out = name;
@@ -147,11 +163,7 @@ private:
             designated = std::move(keptDesignated);
             relations = std::move(keptRelations);
         }
-        if (actions_.size() == maxActions_)
-            throw groundingError("ground.too-many-actions",
-                                 "the task has more than " + std::to_string(maxActions_) +
-                                     " ground actions",
-                                 a.location);
+        budget_.charge(bytesOf(name, events, typeNames, observability.size()));
         actions_.emplace_back(name, agents_.size(), std::move(events), std::move(designated),
                               std::move(typeNames), std::move(relations), std::move(observability));
     }
@@ -349,7 +361,7 @@ private:
     Translator& translator_;
     del::FormulaArena& arena_;
     core::Diagnostics& warnings_;
-    std::size_t maxActions_;
+    Budget& budget_;
     std::set<std::string> warned_;
     std::vector<del::AbstractAction> actions_;
 };
@@ -360,10 +372,8 @@ std::vector<del::AbstractAction> groundActions(const epddl::Analysis& analysis,
                                                epddl::Expander& expander,
                                                const AtomTable& atoms, const AgentTable& agents,
                                                Translator& translator, del::FormulaArena& arena,
-                                               core::Diagnostics& warnings,
-                                               std::size_t maxActions) {
-    return ActionGrounder(analysis, expander, atoms, agents, translator, arena, warnings,
-                          maxActions)
+                                               core::Diagnostics& warnings, Budget& budget) {
+    return ActionGrounder(analysis, expander, atoms, agents, translator, arena, warnings, budget)
         .run();
 }
 

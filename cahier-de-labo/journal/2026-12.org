@@ -468,3 +468,25 @@ que A soit déjà en room1). gos-13-all, que plank ne grounde pas, a 156
 actions. Le test =the ground tasks of the IPC problems= vérifie le
 grounding complet des 94 instances (35788 actions) et les deux seuls
 avertissements attendus ; il remplace le test de l'IPC de l'état initial.
+
+** Jalon 4, étape 5 : budgets et annulation (2026-12-06)
+
+=core/Control.hpp= : =Limits= (temps, mémoire, jeton d'annulation),
+=Watchdog= (=tick=, =charge=, exception =Stopped=), partagés avec la
+recherche du jalon 5. Le grounding s'en sert à la place des bornes
+provisoires =maxWorlds= et =maxActions= : l'expansion et l'énumération des
+mondes appellent =tick=, les mondes, les relations, les actions et l'arène
+des formules sont comptés avant d'être construits. =GroundResult= dit si
+une limite a été atteinte (=stopped=) et combien de mémoire a été comptée.
+
+Mesure : la plus grosse tâche de l'IPC compte 115 Mo (gos-13-all, ses
+relations : 13 agents, 8192 mondes). Le défaut de 1 Gio laisse une marge
+de 9. Un premier essai a montré que l'estimation était trop basse (1 Gio
+compté pour 1,7 Go réels sur le listing 5) : on compte maintenant le bloc
+du tas de chaque Bitset ; l'écart qui reste (croissance des vecteurs) est
+documenté, au plus un facteur 2.
+
+Tests : le listing 5 tel quel (environ 85 x 2^23 mondes) s'arrête par la
+mémoire, par le temps (20 ms), par un jeton levé avant le départ et par un
+jeton levé depuis un autre thread ; l'exemple 19 s'arrête pendant les
+actions avec la moitié de la mémoire qu'il lui faut.

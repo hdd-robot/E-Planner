@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -253,6 +254,23 @@ TEST_CASE("actions: an observability type given twice is kept", "[ground][action
     REQUIRE(r.diagnostics.front().severity == core::Severity::Warning);
 }
 
+TEST_CASE("actions: the memory budget stops the grounding", "[ground][actions][budget]") {
+    const Analysis a = analyse(listing4());
+    const ground::GroundResult full = ground::ground(a);
+    REQUIRE(full.task.has_value());
+    REQUIRE(full.memoryBytes > 0);
+    // Half of what the 504 actions need: the initial state (3 worlds) fits,
+    // the actions do not.
+    ground::GroundOptions options;
+    options.limits.memoryBytes = full.memoryBytes / 2;
+    const ground::GroundResult r = ground::ground(a, options);
+    REQUIRE_FALSE(r.task.has_value());
+    REQUIRE(r.stopped == core::StopReason::MemoryLimit);
+    REQUIRE(r.diagnostics.size() == 1);
+    REQUIRE(r.diagnostics.front().code == "ground.memory-limit");
+    REQUIRE(r.memoryBytes <= full.memoryBytes / 2);
+}
+
 TEST_CASE("the ground tasks of the IPC problems", "[ground][actions][ipc]") {
     // 94 problems ground; the 4 cn problems of decision 13.10 have no
     // designated world and sc-03-04 and sc-04-05 do not pass the analysis.
@@ -265,6 +283,7 @@ TEST_CASE("the ground tasks of the IPC problems", "[ground][actions][ipc]") {
     int grounded = 0;
     std::size_t actions = 0;
     std::set<std::string> warnings;
+    std::size_t largest = 0;
     for (const char* level : {"1-basic", "2-intermediate", "3-hard"}) {
         const fs::path dir = root / level;
         for (const auto& domainDir : fs::directory_iterator(dir)) {
@@ -301,12 +320,16 @@ TEST_CASE("the ground tasks of the IPC problems", "[ground][actions][ipc]") {
                 if (name == "amc-09-05-muddy")
                     CHECK(g.task->initial().designated.count() == 1);
                 actions += g.task->numActions();
+                largest = std::max(largest, g.memoryBytes);
                 ++grounded;
             }
         }
     }
     REQUIRE(grounded == 94);
     REQUIRE(actions == 35788);
+    // The default memory budget leaves a wide margin on every IPC task.
+    INFO("largest task: " << largest << " bytes");
+    CHECK(largest < ground::kDefaultMemoryBytes / 4);
     // stack b1 b1 of blocks-world makes (clear b1) true and false (decision
     // 13.3); report-to-tenant of cloud-scheduling gives reporter Fully twice
     // (decision 13.11).

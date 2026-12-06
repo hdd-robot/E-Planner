@@ -20,6 +20,7 @@
 #include "core/Diagnostic.hpp"
 #include "del/Action.hpp"
 #include "epddl/Analysis.hpp"
+#include "ground/Budget.hpp"
 #include "ground/Translation.hpp"
 
 #include <cstddef>
@@ -27,21 +28,16 @@
 
 namespace eplanner::ground {
 
-/// The most ground actions a task may have, until the budgets of
-/// LoadOptions (architecture, section 11).
-constexpr std::size_t kDefaultMaxActions = 1000000;
-
 /// Act. Warnings (contradictory effects, decision 13.3; an observability
 /// type given twice, decision 13.11) go to `warnings`.
 /// Throws GroundingError when an observability condition is missing or
-/// given twice for an agent (guide 4.5.3, rules 1 and 2), or past
-/// maxActions actions (ground.too-many-actions).
+/// given twice for an agent (guide 4.5.3, rules 1 and 2). Each action is
+/// charged to `budget` (core::Stopped past a limit).
 std::vector<del::AbstractAction> groundActions(const epddl::Analysis& analysis,
                                                epddl::Expander& expander,
                                                const AtomTable& atoms, const AgentTable& agents,
                                                Translator& translator, del::FormulaArena& arena,
-                                               core::Diagnostics& warnings,
-                                               std::size_t maxActions = kDefaultMaxActions);
+                                               core::Diagnostics& warnings, Budget& budget);
 
 } // namespace eplanner::ground
 

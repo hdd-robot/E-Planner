@@ -27,6 +27,12 @@ public:
     }
 
     std::size_t size() const noexcept { return size_; }
+    /// The memory of a Bitset of `size` bits, for the budgets: the object,
+    /// its words and the bookkeeping of their heap block (about 16 bytes).
+    static constexpr std::size_t bytesFor(std::size_t size) noexcept {
+        const std::size_t words = (size + kBits - 1) / kBits;
+        return sizeof(Bitset) + (words == 0 ? 0 : words * sizeof(Word) + 16);
+    }
 
     bool test(std::size_t i) const noexcept { return (words_[i / kBits] >> (i % kBits)) & 1U; }
     void set(std::size_t i) noexcept { words_[i / kBits] |= Word{1} << (i % kBits); }

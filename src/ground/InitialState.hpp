@@ -14,26 +14,23 @@
 #define EPLANNER_GROUND_INITIALSTATE_HPP
 
 #include "del/Model.hpp"
+#include "ground/Budget.hpp"
 #include "ground/Translation.hpp"
 
 #include <cstddef>
 
 namespace eplanner::ground {
 
-/// The most worlds a theory may have. Each relation takes n^2 bits per
-/// agent: 16384 worlds are 32 MB per agent. The budgets of LoadOptions
-/// (architecture, section 11) will replace this bound.
-constexpr std::size_t kDefaultMaxWorlds = 16384;
-
 /// s0 of the problem. Formulas of a theory are translated into `arena`
 /// (the arena of the translator). Throws GroundingError if a theory has no
-/// world, no designated world, or more than maxWorlds worlds
-/// (ground.too-many-worlds), so that a large theory never exhausts the
-/// memory of the host.
+/// world or no designated world. The worlds and the relations (n^2 bits
+/// per agent) are charged to `budget` before they are built, so that a
+/// large theory stops with core::Stopped instead of exhausting the memory
+/// of the host.
 del::Model initialState(const epddl::SymbolTable& symbols, const epddl::Problem& problem,
                         epddl::Expander& expander, const AtomTable& atoms,
                         const AgentTable& agents, Translator& translator,
-                        del::FormulaArena& arena, std::size_t maxWorlds = kDefaultMaxWorlds);
+                        del::FormulaArena& arena, Budget& budget);
 
 } // namespace eplanner::ground
 

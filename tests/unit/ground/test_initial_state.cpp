@@ -1,12 +1,15 @@
 // The initial state s0 (guide, section 5.2; architecture, section 11).
 #include "epddl/Analysis.hpp"
+#include "ground/Grounder.hpp"
 #include "ground/InitialState.hpp"
 
 #include "../epddl/GuideListings.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <set>
+#include <thread>
 #include <string>
 
 using namespace eplanner;
@@ -22,6 +25,8 @@ struct Grounded {
     del::FormulaArena arena;
     Expander expander;
     ground::Translator translator;
+    core::Watchdog watchdog;
+    ground::Budget budget;
     del::Model model;
 
     explicit Grounded(Analysis a)
@@ -30,8 +35,9 @@ struct Grounded {
           expander(analysis.symbols, analysis.specification.problem),
           translator(analysis.symbols, analysis.specification.problem, expander, atoms, agents,
                      arena),
+          budget(watchdog, arena),
           model(ground::initialState(analysis.symbols, analysis.specification.problem, expander,
-                                     atoms, agents, translator, arena)) {}
+                                     atoms, agents, translator, arena, budget)) {}
 
     /// The true atoms of world w.
     std::set<std::string> label(std::size_t w) const {
@@ -181,20 +187,44 @@ TEST_CASE("finitary S5-theory: no world, no designated world", "[ground][initial
     REQUIRE(code("(not (clear b2))") == "ground.no-designated-world");
 }
 
-TEST_CASE("finitary S5-theory: the number of worlds is bounded", "[ground][initial]") {
-    // Listing 5 as written: 28 atoms are free, about 85 x 2^23 worlds.
-    Analysis a = analyse(listing5(""));
-    const auto atoms = ground::groundAtoms(a.symbols);
-    const auto agents = ground::groundAgents(a.symbols);
-    del::FormulaArena arena(atoms.size(), agents.size());
-    Expander expander(a.symbols, a.specification.problem);
-    ground::Translator translator(a.symbols, a.specification.problem, expander, atoms, agents,
-                                  arena);
-    try {
-        ground::initialState(a.symbols, a.specification.problem, expander, atoms, agents,
-                             translator, arena, 100);
-        FAIL("no error");
-    } catch (const ground::GroundingError& e) {
-        REQUIRE(e.diagnostic().code == "ground.too-many-worlds");
-    }
+TEST_CASE("finitary S5-theory: the budgets stop a large theory", "[ground][initial][budget]") {
+    // Listing 5 as written: 28 atoms are free, about 85 x 2^23 worlds, far
+    // more than any budget below allows.
+    const Analysis a = analyse(listing5(""));
+    const auto run = [&](core::Limits limits) {
+        ground::GroundOptions options;
+        options.limits = std::move(limits);
+        ground::GroundResult r = ground::ground(a, options);
+        REQUIRE_FALSE(r.task.has_value());
+        REQUIRE(r.stopped.has_value());
+        REQUIRE(r.diagnostics.size() == 1);
+        REQUIRE(r.diagnostics.front().severity == core::Severity::Error);
+        return std::make_pair(*r.stopped, r.diagnostics.front().code);
+    };
+    core::Limits memory;
+    memory.memoryBytes = 1 << 20;
+    REQUIRE(run(memory) == std::make_pair(core::StopReason::MemoryLimit,
+                                          std::string("ground.memory-limit")));
+    // 256 MB hold about 8 million worlds, seconds of enumeration: the clock
+    // and the canceller below stop it long before.
+    core::Limits time;
+    time.time = std::chrono::milliseconds(20);
+    time.memoryBytes = 256u << 20;
+    REQUIRE(run(time) == std::make_pair(core::StopReason::TimeLimit,
+                                        std::string("ground.time-limit")));
+    // Cancelled before it starts.
+    core::Limits cancelled;
+    cancelled.cancellation.cancel();
+    REQUIRE(run(cancelled) == std::make_pair(core::StopReason::Cancelled,
+                                             std::string("ground.cancelled")));
+    // Cancelled from another thread while it runs.
+    core::Limits live;
+    live.memoryBytes = 256u << 20;
+    std::thread canceller([token = live.cancellation] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        token.cancel();
+    });
+    const auto stop = run(live);
+    canceller.join();
+    REQUIRE(stop == std::make_pair(core::StopReason::Cancelled, std::string("ground.cancelled")));
 }

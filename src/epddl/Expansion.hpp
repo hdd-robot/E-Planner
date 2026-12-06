@@ -8,6 +8,7 @@
 #ifndef EPLANNER_EPDDL_EXPANSION_HPP
 #define EPLANNER_EPDDL_EXPANSION_HPP
 
+#include "core/Control.hpp"
 #include "epddl/Ast.hpp"
 #include "epddl/Symbols.hpp"
 
@@ -29,6 +30,9 @@ public:
     /// over.
     void setWorlds(std::vector<std::string> worlds) { worlds_ = std::move(worlds); }
     void setEvents(std::vector<std::string> events) { events_ = std::move(events); }
+    /// Ticked once per tuple enumerated, so that a long expansion can be
+    /// stopped (time limit, cancellation); none by default.
+    void setWatchdog(core::Watchdog* watchdog) noexcept { watchdog_ = watchdog; }
 
     /// The value of a term: its binding if it is a variable, else itself.
     std::string value(const Term& term, const Binding& binding) const;
@@ -65,12 +69,15 @@ private:
     std::unordered_set<std::string> facts_;
     std::vector<std::string> worlds_;
     std::vector<std::string> events_;
+    core::Watchdog* watchdog_ = nullptr;
 };
 
 template <class F>
 void Expander::enumerate(const std::vector<Var>& vars, std::size_t k, const FormalParams& params,
                          Binding& binding, const F& f) const {
     if (k == vars.size()) {
+        if (watchdog_ != nullptr)
+            watchdog_->tick();
         if (params.condition.empty() || holds(params.condition.front(), binding))
             f(binding);
         return;

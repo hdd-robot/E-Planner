@@ -971,12 +971,27 @@ définition :
 
 Le résultat est une ~Task~ (Déf. 19).
 
-Le grounding respecte les budgets et l'annulation de ~LoadOptions~ : le
-nombre d'instances d'actions et de mondes d'une théorie S5 peut être
-exponentiel. En attendant (étape 5 du jalon 4), deux bornes de
-~GroundOptions~ en tiennent lieu : ~maxWorlds~ (16384) et ~maxActions~
-(un million). ~ground::ground~ rend la tâche, ou les diagnostics qui
-l'en empêchent ; les avertissements accompagnent la tâche. Les faits ne changent jamais, d'où deux filtrages exacts dès
+Le grounding respecte des budgets et l'annulation : le nombre d'instances
+d'actions et de mondes d'une théorie S5 peut être exponentiel. Le
+mécanisme est commun avec la recherche (~core/Control.hpp~) :
+- ~core::Limits~ : temps, mémoire, jeton d'annulation
+  (~core::CancellationToken~, partagé, levé depuis n'importe quel thread) ;
+- ~core::Watchdog~ : ~tick()~ dans les boucles internes (horloge et jeton
+  lus une fois sur 1024), ~charge(octets)~ avant de garder de la mémoire ;
+  à la limite, il lève ~core::Stopped~, rattrapé à la frontière du calcul.
+Dans le grounding, l'expansion des listes et l'énumération des mondes
+appellent ~tick()~ ; les mondes, les relations (n^2 bits par agent), les
+actions et la croissance de l'arène des formules sont comptés *avant*
+d'être construits. La mémoire est une estimation : le processus peut en
+tenir jusqu'à deux fois plus (croissance des vecteurs, allocateur). Par
+défaut, pas de limite de temps et 1 Gio de mémoire : la plus grosse tâche
+de l'IPC en compte 115 Mo (gos-13-all, surtout ses relations), et une
+théorie trop grande s'arrête au lieu d'épuiser la mémoire de l'hôte.
+~ground::ground~ rend la tâche, ou les diagnostics qui l'en empêchent ; une
+limite atteinte est une issue (~stopped~, codes =ground.time-limit=,
+=ground.memory-limit=, =ground.cancelled=), pas une erreur de l'entrée ;
+les avertissements accompagnent la tâche. La façade (jalon 6) transmettra
+les budgets de ~LoadOptions~ au grounding. Les faits ne changent jamais, d'où deux filtrages exacts dès
 le grounding : un événement dont la précondition devient fausse une fois
 les faits remplacés est retiré de son action (aucune paire ne le
 contiendra) ; une action qui n'a plus d'événement désigné est écartée.

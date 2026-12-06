@@ -309,4 +309,13 @@ std::string toString(const FormulaArena& arena, FormulaId f,
     return out;
 }
 
+std::size_t FormulaArena::memoryBytes() const noexcept {
+    // Each node has an index entry: a hash node with its key, a vector of
+    // 3 words plus the children.
+    constexpr std::size_t kEntry = 2 * sizeof(void*) + sizeof(std::vector<std::uint32_t>) +
+                                   sizeof(FormulaId) + 3 * sizeof(std::uint32_t);
+    return nodes_.size() * (sizeof(Node) + kEntry) +
+           childPool_.size() * (sizeof(FormulaId) + sizeof(std::uint32_t));
+}
+
 } // namespace eplanner::del

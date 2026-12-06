@@ -77,9 +77,8 @@ void collectAtoms(const FormulaArena& arena, FormulaId f, std::vector<bool>& see
 class ModelEnumerator {
 public:
     ModelEnumerator(const FormulaArena& arena, FormulaId psi, std::size_t numAtoms,
-                    std::size_t maxModels, const core::SourceLocation& where)
-        : arena_(arena), psi_(psi), assignment_(numAtoms, Truth::Unknown), maxModels_(maxModels),
-          where_(where) {}
+                    Budget& budget)
+        : arena_(arena), psi_(psi), assignment_(numAtoms, Truth::Unknown), budget_(budget) {}
 
     std::vector<Bitset> run() {
         visit(0, false);
@@ -88,6 +87,7 @@ public:
 
 private:
     void visit(std::size_t k, bool satisfied) {
+        budget_.tick();
         if (!satisfied) {
             const Truth t = evaluate(arena_, psi_, assignment_);
             if (t == Truth::False)
@@ -95,11 +95,7 @@ private:
             satisfied = t == Truth::True;
         }
         if (k == assignment_.size()) {
-            if (models_.size() == maxModels_)
-                throw groundingError("ground.too-many-worlds",
-                                     "the theory has more than " + std::to_string(maxModels_) +
-                                         " worlds",
-                                     where_);
+            budget_.charge(Bitset::bytesFor(assignment_.size()));
             Bitset v(assignment_.size());
             for (std::size_t p = 0; p < assignment_.size(); ++p)
                 v.set(p, assignment_[p] == Truth::True);
@@ -116,8 +112,7 @@ private:
     const FormulaArena& arena_;
     FormulaId psi_;
     std::vector<Truth> assignment_;
-    std::size_t maxModels_;
-    core::SourceLocation where_;
+    Budget& budget_;
     std::vector<Bitset> models_;
 };
 
@@ -132,8 +127,9 @@ bool holds(const FormulaArena& arena, FormulaId f, const Bitset& valuation) {
 
 del::Model explicitState(const epddl::ExplicitState& s, const epddl::SymbolTable& symbols,
                          epddl::Expander& expander, const AtomTable& atoms,
-                         const AgentTable& agents) {
+                         const AgentTable& agents, Budget& budget) {
     const std::size_t n = s.worlds.size();
+    budget.charge(n * Bitset::bytesFor(atoms.size()) + agents.size() * n * Bitset::bytesFor(n));
     std::vector<std::string> names;
     std::unordered_map<std::string, std::size_t> index;
     for (const epddl::Name& w : s.worlds) {
@@ -180,7 +176,7 @@ del::Model explicitState(const epddl::ExplicitState& s, const epddl::SymbolTable
 del::Model theoryState(const epddl::List<epddl::Formula>& theory,
                        const core::SourceLocation& where, epddl::Expander& expander,
                        const AtomTable& atoms, const AgentTable& agents,
-                       Translator& translator, FormulaArena& arena, std::size_t maxWorlds) {
+                       Translator& translator, FormulaArena& arena, Budget& budget) {
     std::vector<FormulaId> type1;
     std::vector<FormulaId> type2;
     std::vector<std::vector<FormulaId>> type3(agents.size());
@@ -213,7 +209,7 @@ del::Model theoryState(const epddl::List<epddl::Formula>& theory,
     // Worlds: the models of psi_worlds.
     const FormulaId psiWorlds = arena.conjunction(type2);
     std::vector<Bitset> worlds =
-        ModelEnumerator(arena, psiWorlds, atoms.size(), maxWorlds, where).run();
+        ModelEnumerator(arena, psiWorlds, atoms.size(), budget).run();
     if (worlds.empty())
         throw groundingError("ground.no-world",
                              "no valuation satisfies the formulas [C. All] phi of the theory",
@@ -239,7 +235,9 @@ del::Model theoryState(const epddl::List<epddl::Formula>& theory,
         throw groundingError("ground.no-designated-world",
                              "no world of the theory satisfies its formulas phi", where);
 
-    // R_i: the worlds that agree on every phi of the [Kw. i] phi of i.
+    // R_i: the worlds that agree on every phi of the [Kw. i] phi of i;
+    // n^2 bits per agent.
+    budget.charge(agents.size() * n * Bitset::bytesFor(n));
     m.relations.reserve(agents.size());
     for (std::size_t i = 0; i < agents.size(); ++i) {
         std::map<std::vector<bool>, std::vector<std::size_t>> classes;
@@ -269,13 +267,13 @@ del::Model theoryState(const epddl::List<epddl::Formula>& theory,
 del::Model initialState(const epddl::SymbolTable& symbols, const epddl::Problem& problem,
                         epddl::Expander& expander, const AtomTable& atoms,
                         const AgentTable& agents, Translator& translator,
-                        FormulaArena& arena, std::size_t maxWorlds) {
+                        FormulaArena& arena, Budget& budget) {
     EPLANNER_CHECK(problem.inits.size() == 1, "a problem has exactly one :init");
     const epddl::Init& init = problem.inits.front();
     if (const auto* s = std::get_if<epddl::ExplicitState>(&init.state))
-        return explicitState(*s, symbols, expander, atoms, agents);
+        return explicitState(*s, symbols, expander, atoms, agents, budget);
     return theoryState(std::get<epddl::List<epddl::Formula>>(init.state), init.location,
-                       expander, atoms, agents, translator, arena, maxWorlds);
+                       expander, atoms, agents, translator, arena, budget);
 }
 
 } // namespace eplanner::ground

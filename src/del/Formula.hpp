@@ -79,6 +79,9 @@ public:
     /// The agents of a group, sorted, without duplicates.
     const std::vector<AgentId>& agents(GroupId group) const;
     std::size_t numGroups() const noexcept { return groups_.size(); }
+    /// An estimate of the memory held (nodes, children and their index),
+    /// for the budgets.
+    std::size_t memoryBytes() const noexcept;
 
     // -- Construction --------------------------------------------------------
     FormulaId top();
