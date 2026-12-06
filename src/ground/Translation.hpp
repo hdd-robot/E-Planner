@@ -21,6 +21,8 @@
 #include "ground/Atoms.hpp"
 
 #include <stdexcept>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace eplanner::ground {
@@ -35,6 +37,16 @@ public:
 private:
     core::Diagnostic diagnostic_;
 };
+
+/// A GroundingError with the given code, message and position.
+inline GroundingError groundingError(std::string code, std::string message,
+                                     core::SourceLocation where) {
+    core::Diagnostic d;
+    d.code = std::move(code);
+    d.message = std::move(message);
+    d.location = std::move(where);
+    return GroundingError(std::move(d));
+}
 
 class Translator {
 public:

@@ -98,7 +98,9 @@ add_library(eplanner_internal OBJECT
     src/epddl/Rules.cpp
     src/epddl/Symbols.cpp
     src/epddl/Types.cpp
+    src/ground/Actions.cpp
     src/ground/Atoms.cpp
+    src/ground/Grounder.cpp
     src/ground/InitialState.cpp
     src/ground/Translation.cpp
     ${BISON_EpddlParser_OUTPUTS}
@@ -223,6 +225,7 @@ if(EPLANNER_BUILD_TESTS)
         tests/unit/epddl/test_requirements.cpp
         tests/unit/epddl/test_loader.cpp
         tests/unit/epddl/test_analysis.cpp
+        tests/unit/ground/test_actions.cpp
         tests/unit/ground/test_atoms.cpp
         tests/unit/ground/test_initial_state.cpp
         tests/unit/ground/test_translation.cpp

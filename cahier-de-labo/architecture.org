@@ -962,14 +962,21 @@ définition :
 - *Actions* (5.3) : pour chaque tuple de paramètres, liaison des
   événements aux variables du type d'action, relations abstraites par
   expansion de listes, préconditions, postconditions par les ensembles
-  Cond_p (littéral, ~when~, ~iff~), conditions d'observabilité obs_i(t)
-  issues des déclarations statiques, si-sinon et défaut.
+  Cond_p (littéral, ~when~, ~iff~ ; quand plusieurs effets touchent un
+  même atome, l'ajout l'emporte, décision 13.3), conditions
+  d'observabilité obs_i(t) issues des déclarations statiques, si-sinon et
+  défaut (une même condition statique donnée deux fois est tolérée,
+  décision 13.11). Le nom d'une action groundée est ~nom_arg1_arg2~
+  (décision 13.4).
 
 Le résultat est une ~Task~ (Déf. 19).
 
 Le grounding respecte les budgets et l'annulation de ~LoadOptions~ : le
 nombre d'instances d'actions et de mondes d'une théorie S5 peut être
-exponentiel. Les faits ne changent jamais, d'où deux filtrages exacts dès
+exponentiel. En attendant (étape 5 du jalon 4), deux bornes de
+~GroundOptions~ en tiennent lieu : ~maxWorlds~ (16384) et ~maxActions~
+(un million). ~ground::ground~ rend la tâche, ou les diagnostics qui
+l'en empêchent ; les avertissements accompagnent la tâche. Les faits ne changent jamais, d'où deux filtrages exacts dès
 le grounding : un événement dont la précondition devient fausse une fois
 les faits remplacés est retiré de son action (aucune paire ne le
 contiendra) ; une action qui n'a plus d'événement désigné est écartée.
@@ -1035,9 +1042,22 @@ l'inverse le ferait.
    déclaré. Décision : *erreur explicite*, qui nomme l'action, l'agent et
    les mondes désignés en cause. A vérifier d'abord sur les 100 instances ;
    si le cas s'y présente, la question est soumise aux auteurs du guide.
-3. *Effets contradictoires.* Si un événement contient (p) et (not (p)),
-   post(e, p) est la conjonction de vrai et faux, donc faux : on applique le
-   guide, et on émet un *avertissement* avec la position dans le fichier.
+3. *Plusieurs effets sur un même atome : l'ajout l'emporte.* Le guide (5.3)
+   pose post(e, p) = conjonction des conditions de Cond_p. Avec un seul
+   effet sur p, c'est juste. Avec plusieurs, c'est faux dès qu'un effet
+   retire p sous une condition que p satisfait : dans
+   selective-communication, l'action left contient (when (at A room3) (at A
+   room2)) et (when (at A room2) (not (at A room2))) ; la conjonction rend
+   (at A room2) toujours faux, l'agent ne peut plus entrer dans une pièce et
+   le domaine n'a plus de solution. Décision : post(e, p) = add(p) ou (p et
+   non del(p)), où add(p) et del(p) sont les disjonctions des conditions qui
+   rendent p vrai et faux (un (iff phi (p)) ajoute sous phi et retire sous
+   non phi). Avec un seul effet sur p, la formule est équivalente à celle
+   du guide ; avec plusieurs, l'ajout l'emporte, comme en PDDL et comme
+   dans plank. Si un événement contient (p) et (not (p)), p est donc vrai
+   après lui, avec un *avertissement* (=ground.contradictory-effects=) qui
+   donne la position dans le fichier. Ecart au guide, à soumettre à ses
+   auteurs (journal, 2026-12-06).
 4. *Noms des actions groundées.* Le guide ne fixe pas leur forme ; on
    garde celle de plank (~tell_C_B~) pour rester compatible avec l'IPC.
 5. *Licence.* GPL-3, comme S-Planner ; plank, utilisé seulement comme
@@ -1075,6 +1095,14 @@ l'inverse le ferait.
     définition de 5.2 ; l'exemple 18, qui ne trouve que trois mondes, lit la
     théorie comme un monde clos et contredit cette définition (journal,
     2026-12-06). Les deux points sont à soumettre aux auteurs du guide.
+11. *Une condition d'observabilité donnée deux fois.* La règle 2 du guide
+    (4.5.3) interdit deux conditions pour un même agent. Dans
+    cloud-scheduling, report-to-tenant donne (reporter Fully) et (?tn
+    Fully) : quand ?tn vaut reporter, la même chose est dite deux fois.
+    Décision : deux conditions statiques qui donnent le même type sont
+    gardées, avec un *avertissement* (=ground.obs-redundant=) ; toute autre
+    paire reste une erreur (=ground.obs-duplicate=). Ecart au guide, sans
+    effet sur le sens de l'action.
 
 * 14. Questions ouvertes
 

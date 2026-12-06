@@ -17,15 +17,6 @@ using epddl::Binding;
 
 namespace {
 
-GroundingError groundingError(const std::string& code, const std::string& message,
-                              const core::SourceLocation& where) {
-    core::Diagnostic d;
-    d.code = code;
-    d.message = message;
-    d.location = where;
-    return GroundingError(std::move(d));
-}
-
 // -- Propositional evaluation, with unknown atoms ------------------------------
 
 enum class Truth : std::uint8_t { False, True, Unknown };

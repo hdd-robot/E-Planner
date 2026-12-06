@@ -6,7 +6,6 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <filesystem>
 #include <set>
 #include <string>
 
@@ -198,50 +197,4 @@ TEST_CASE("finitary S5-theory: the number of worlds is bounded", "[ground][initi
     } catch (const ground::GroundingError& e) {
         REQUIRE(e.diagnostic().code == "ground.too-many-worlds");
     }
-}
-
-TEST_CASE("the initial states of the IPC problems", "[ground][initial][ipc]") {
-    namespace fs = std::filesystem;
-    const fs::path root = fs::path(EPLANNER_SOURCE_DIR) / "examples" / "e-ipc26";
-    // These four describe the actual world from one agent's view only: with
-    // the default of guide 4.3.2 they have no designated world (decision
-    // 13.10). sc-03-04 and sc-04-05 do not pass the analysis.
-    const std::set<std::string> noDesignated{"cn-2-05", "cn-2-15", "cn-2-20", "cn-3-20"};
-    const std::set<std::string> refused{"sc-03-04", "sc-04-05"};
-    int grounded = 0;
-    for (const char* level : {"1-basic", "2-intermediate", "3-hard"}) {
-        const fs::path dir = root / level;
-        for (const auto& domainDir : fs::directory_iterator(dir)) {
-            if (!domainDir.is_directory())
-                continue;
-            for (const auto& problem : fs::directory_iterator(domainDir.path() / "problems")) {
-                const std::string name = problem.path().stem().string();
-                if (refused.count(name))
-                    continue;
-                INFO(name);
-                std::vector<std::string> files{problem.path().string(),
-                                               (domainDir.path() / "domain.epddl").string()};
-                if (domainDir.path().filename() == "cloud-scheduling")
-                    files.push_back((dir / "intermediate.epddl").string());
-                LoadResult loaded = loadFiles(files, LoadOptions{{dir.string()}});
-                REQUIRE(loaded.specification.has_value());
-                AnalysisResult r = analyze(std::move(*loaded.specification));
-                REQUIRE(r.analysis.has_value());
-                std::string code = "none";
-                std::size_t designated = 0;
-                try {
-                    Grounded g(std::move(*r.analysis));
-                    designated = g.model.designated.count();
-                } catch (const ground::GroundingError& e) {
-                    code = e.diagnostic().code;
-                }
-                CHECK(code == (noDesignated.count(name) ? "ground.no-designated-world" : "none"));
-                // "9 children; 5 are muddy": the children not cited are clean.
-                if (name == "amc-09-05-muddy")
-                    CHECK(designated == 1);
-                ++grounded;
-            }
-        }
-    }
-    REQUIRE(grounded == 98);
 }

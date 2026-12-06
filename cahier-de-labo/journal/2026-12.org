@@ -436,3 +436,35 @@ Comparaison des états canoniques avec plank sur l'IPC (décision 13.10) :
 87 identiques, 6 amc différents, 4 cn refusés, sc-03-04 et sc-04-05
 refusés par l'analyse, gos-13-all sans réponse de plank.
 
+** Jalon 4, étape 4 : actions (2026-12-06)
+
+=ground/Actions= donne les actions abstraites (5.3) ; =ground/Grounder=
+assemble la tâche (=task::Task=, Déf. 19) et range les erreurs de
+grounding dans les diagnostics. L'exemple 19 est retrouvé (504 actions
+pour le listing 4, détail de move, tell et peek), ainsi que les règles 1
+et 2 des conditions d'observabilité et le filtrage par les faits.
+
+Comparaison avec plank, action par action (événements, désignés,
+relations, préconditions, postconditions, conditions d'observabilité,
+normalisés des deux côtés) : deux désaccords avec le guide sont apparus.
+- Plusieurs effets sur un même atome. Le guide prend la conjonction de
+  Cond_p ; dans selective-communication, l'action left ajoute (at A room2)
+  quand A est en room3 et le retire quand A est en room2 : la conjonction
+  rend (at A room2) toujours faux et le domaine insoluble. On suit PDDL
+  (l'ajout l'emporte), ce qui coïncide avec le guide quand un seul effet
+  touche l'atome : décision 13.3, à soumettre aux auteurs du guide.
+- cloud-scheduling donne deux fois (reporter Fully) quand ?tn vaut
+  reporter, ce que la règle 2 interdit. On le tolère, avec un
+  avertissement, quand les deux conditions donnent le même type :
+  décision 13.11.
+
+Après ces deux corrections, les actions sont identiques à celles de plank
+sur 85 des 93 instances que les deux groundent (35632 actions en tout,
+même nombre partout). Les 8 instances sc restantes diffèrent par un bug
+de plank : left ajoute (at A room1) sans jamais le retirer, donc
+post = (at A room2) ou (at A room1) ; plank ne garde que (at A room2) et
+perd la persistance de l'atome (sans effet ici, la précondition exclut
+que A soit déjà en room1). gos-13-all, que plank ne grounde pas, a 156
+actions. Le test =the ground tasks of the IPC problems= vérifie le
+grounding complet des 94 instances (35788 actions) et les deux seuls
+avertissements attendus ; il remplace le test de l'IPC de l'état initial.

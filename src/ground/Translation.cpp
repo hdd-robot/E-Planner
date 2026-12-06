@@ -137,12 +137,10 @@ void Translator::addEntity(const std::string& name, const core::SourceLocation& 
     EPLANNER_CHECK(e->kind == Entity::Kind::AgentGroup,
                    "'" + name + "' in a modality index is not an agent");
     if (expanding_[e->groupDecl]) {
-        core::Diagnostic d;
-        d.code = "ground.group-cycle";
-        d.message = "agent group '" + name +
-                    "' contains itself through a :forall (guide 4.3.1)";
-        d.location = where;
-        throw GroundingError(std::move(d));
+        throw groundingError("ground.group-cycle",
+                             "agent group '" + name +
+                                 "' contains itself through a :forall (guide 4.3.1)",
+                             where);
     }
     expanding_[e->groupDecl] = true;
     Binding none;
